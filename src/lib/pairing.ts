@@ -74,6 +74,7 @@ export type PairMessage =
   | { type: "shoot"; shotId: string; slot: number; presetId: PresetId }
   | { type: "photo"; shotId: string; src: string }
   | { type: "abort"; shotId: string }
+  | { type: "retake"; slot: number }
   | { type: "clear" };
 
 /** A piece of a photo, as it travels. Pieces are put back together before the page sees them. */
@@ -121,6 +122,8 @@ function isWireMessage(data: unknown): data is WireMessage {
       );
     case "abort":
       return typeof m.shotId === "string";
+    case "retake":
+      return typeof m.slot === "number" && Number.isInteger(m.slot) && m.slot >= 0 && m.slot < 64;
     case "clear":
     case "full":
       return true;
