@@ -1,0 +1,67 @@
+import { Suspense, useEffect, useState } from "react";
+import { Link, Route, Routes } from "react-router";
+import { NotFound, routes } from "@/routes";
+import { SiteHeader } from "@/components/site";
+import type { SiteNavLink } from "@/components/site";
+import { Brand } from "@/components/Brand";
+import { SiteFooter } from "@/components/site/SiteFooter";
+import { BoothProvider } from "@/components/booth/booth-state";
+import type { FrameStyleId, PresetId } from "@/lib/booth";
+import { loadPrefs, savePrefs } from "@/lib/sessions";
+
+const LINKS: readonly SiteNavLink[] = [
+  { href: "/booth", label: "Booth" },
+  { href: "/gallery", label: "Saved" },
+];
+
+/* The shell: a top bar with two places to go (the booth and the saved strips),
+   the routes, and the ink footer. Solo and Pair are one switch inside the booth.
+   What the visitor chose for the next strip (look, size, border) lives here so
+   every booth page shares it, and it is remembered for next time. */
+export default function App() {
+  const [initial] = useState(loadPrefs);
+  const [presetId, setPresetId] = useState<PresetId>(initial.presetId);
+  const [count, setCount] = useState<number>(initial.count);
+  const [styleId, setStyleId] = useState<FrameStyleId>(initial.styleId);
+
+  useEffect(() => {
+    savePrefs({ presetId, count, styleId });
+  }, [presetId, count, styleId]);
+
+  return (
+    <BoothProvider value={{ presetId, setPresetId, count, setCount, styleId, setStyleId }}>
+      <div className="flex min-h-dvh flex-col bg-background">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+        >
+          Skip to content
+        </a>
+        <SiteHeader
+          brand={<Brand />}
+          links={LINKS}
+          sticky
+          menuTitle="Menu"
+          className="border-border"
+          linkClassName="font-mono text-[11px] uppercase tracking-label"
+        />
+        <div className="flex-1">
+          <Suspense fallback={<div className="min-h-screen" />}>
+            <Routes>
+              {routes.map(({ path, component: Page }) => (
+                <Route key={path} path={path} element={<Page />} />
+              ))}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
+        </div>
+        <SiteFooter />
+      </div>
+    </BoothProvider>
+  );
+}
+
+/** The one action a finished page offers back into the booth. */
+export function StartLink({ label = "Start a session" }: { label?: string }) {
+  return <Link to="/booth">{label}</Link>;
+}

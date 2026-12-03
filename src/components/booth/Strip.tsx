@@ -1,0 +1,197 @@
+import { frameStyles, presets } from "@/content/business";
+import type { FrameStyle } from "@/content/business";
+import type { Frame } from "@/lib/booth";
+import { demoFrameDataUrl } from "./DemoFrame";
+import { finalCols, frameFilter, plateStyle, sheetCols, sprocketTile, stickerStyle } from "@/lib/looks";
+import { cn } from "@/lib/utils";
+
+/**
+ * The strip, drawn in code. Two layouts share one component:
+ *  - `sheet` is the compact contact sheet the booth and the gallery use: one
+ *    row up to four frames, two rows for six and eight, with frame numbers and
+ *    look codes printed in the margin like film edge markings.
+ *  - `final` is the picture a visitor will download: one tall strip up to four
+ *    frames, two columns beyond that, on its border, with the title underneath.
+ * Frames are stored un-filtered; the look, the adjustments and the stickers are
+ * applied here, and the same way in the canvas export.
+ */
+export function Strip({
+  frames,
+  count,
+  frameStyle = frameStyles[0],
+  layout = "sheet",
+  size = "md",
+  numbered = true,
+  selected,
+  onSelect,
+  footer,
+  className,
+  label,
+}: {
+  frames: readonly (Frame | null)[];
+  /** How many cells the strip has. Defaults to the frames given. */
+  count?: number;
+  frameStyle?: FrameStyle;
+  layout?: "sheet" | "final";
+  /** `sm` for gallery tiles and thumbnails, `md` for the booth and the editor. */
+  size?: "sm" | "md" | "lg";
+  /** Prints each frame's number and look code in the margin (sheet only). */
+  numbered?: boolean;
+  /** The frame the editor is on; with `onSelect`, each frame becomes a button. */
+  selected?: number;
+  onSelect?: (index: number) => void;
+  /** A line printed under the frames (final only). */
+  footer?: string;
+  className?: string;
+  /** An accessible summary of what the strip holds. */
+  label?: string;
+}) {
+  const total = Math.max(1, count ?? frames.length);
+  const cells = Array.from({ length: total }, (_, index) => frames[index] ?? null);
+  const isFinal = layout === "final";
+  const cols = isFinal ? finalCols(total) : sheetCols(total);
+  const film = isFinal && frameStyle.pattern === "film";
+  const gap = size === "sm" ? "gap-1.5" : "gap-2";
+  const pad = size === "sm" ? "p-1.5" : size === "md" ? "p-2.5" : "p-3";
+
+  return (
+    <div
+      data-booth="strip"
+      className={cn("relative", pad, film && "px-8", className)}
+      style={plateStyle(frameStyle)}
+    >
+      <span className="sr-only">
+        {label ?? `Photo strip, ${frames.filter(Boolean).length} of ${total} frames taken`}
+      </span>
+
+      {film ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 w-8"
+            style={{
+              backgroundImage: `url("${sprocketTile(frameStyle)}")`,
+              backgroundSize: "16px 26px",
+              backgroundPosition: "center top",
+              backgroundRepeat: "repeat-y",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-y-0 right-0 w-8"
+            style={{
+              backgroundImage: `url("${sprocketTile(frameStyle)}")`,
+              backgroundSize: "16px 26px",
+              backgroundPosition: "center top",
+              backgroundRepeat: "repeat-y",
+            }}
+          />
+        </>
+      ) : null}
+
+      <div
+        className={cn("grid", gap)}
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+      >
+        {cells.map((frame, index) => {
+          const preset = presets.find((item) => item.id === frame?.presetId);
+          const isSelected = selected === index;
+          const inner = (
+            <>
+              {numbered && !isFinal ? (
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "flex items-baseline justify-between font-mono uppercase tracking-label",
+                    size === "sm" ? "pb-0.5 text-[8px]" : "px-0.5 pb-1 text-[10px]",
+                  )}
+                  style={{ color: frameStyle.ink }}
+                >
+                  <span>{String(index + 1).padStart(2, "0")}</span>
+                  <span>{preset?.code ?? "---"}</span>
+                </div>
+              ) : null}
+              <div
+                className="@container relative aspect-4/5 overflow-hidden"
+                style={{ outline: `1px solid ${frameStyle.line}` }}
+              >
+                {frame !== null ? (
+                  <>
+                    <img
+                      src={frame.src ?? demoFrameDataUrl(frame.presetId)}
+                      alt=""
+                      width={480}
+                      height={600}
+                      loading="lazy"
+                      decoding="async"
+                      draggable={false}
+                      className="absolute inset-0 size-full object-cover"
+                      style={{ filter: frameFilter(frame) }}
+                    />
+                    {frame.stickers?.map((sticker) => (
+                      <span
+                        key={sticker.id}
+                        aria-hidden="true"
+                        className="pointer-events-none select-none"
+                        style={stickerStyle(sticker)}
+                      >
+                        {sticker.value}
+                      </span>
+                    ))}
+                  </>
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 grid place-items-center border border-dashed"
+                    style={{ borderColor: frameStyle.line }}
+                  >
+                    <span
+                      className={cn(
+                        "font-mono uppercase tracking-label opacity-70",
+                        size === "sm" ? "text-[8px]" : "text-[10px]",
+                      )}
+                      style={{ color: frameStyle.ink }}
+                    >
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </>
+          );
+
+          const selectedStyle = isSelected
+            ? { outline: "3px solid var(--primary)", outlineOffset: "1px" }
+            : undefined;
+
+          return onSelect !== undefined ? (
+            <button
+              key={index}
+              type="button"
+              aria-pressed={isSelected}
+              aria-label={`Frame ${index + 1}`}
+              onClick={() => onSelect(index)}
+              className="block min-w-0 text-left"
+              style={selectedStyle}
+            >
+              {inner}
+            </button>
+          ) : (
+            <div key={index} className="min-w-0">
+              {inner}
+            </div>
+          );
+        })}
+      </div>
+
+      {isFinal && footer !== undefined ? (
+        <p
+          className="mt-3 truncate font-mono text-[9px] uppercase tracking-label"
+          style={{ color: frameStyle.ink }}
+        >
+          {footer}
+        </p>
+      ) : null}
+    </div>
+  );
+}

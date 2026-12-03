@@ -1,0 +1,110 @@
+/*
+  The motion kit's keyframes and the few rules its components share. Imported
+  by the components that need it. Every keyframe moves transform or opacity
+  only, and nothing here hides content at rest.
+*/
+
+@keyframes giga-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes giga-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/*
+  Unlayered on purpose, so it beats a utility: a centring class on the strip
+  (flex justify-center, grid place-items-center) would centre the track, which
+  is wider than the strip, and the first frame would start mid-word.
+*/
+.giga-marquee {
+  justify-content: flex-start;
+}
+.giga-marquee > .giga-marquee-track {
+  justify-self: start;
+  margin-inline: 0;
+}
+
+/* In the components layer, so a utility class on the component still wins. */
+@layer components {
+  .giga-marquee {
+    overflow: hidden;
+  }
+  /* Two equal copies side by side: sliding by half the track loops seamlessly. */
+  .giga-marquee-track {
+    display: flex;
+    width: max-content;
+    animation-name: giga-marquee;
+    animation-duration: 40s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  .giga-marquee-track[data-direction="reverse"] {
+    animation-direction: reverse;
+  }
+  /* Held on its first frame (the first item at the left edge) until it is near. */
+  .giga-marquee-track[data-state="rest"] {
+    animation-play-state: paused;
+  }
+  .giga-marquee:hover .giga-marquee-track,
+  .giga-marquee:focus-within .giga-marquee-track {
+    animation-play-state: paused;
+  }
+  .giga-marquee-copy {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--marquee-gap, 2rem);
+    padding-inline-end: var(--marquee-gap, 2rem);
+  }
+  .giga-marquee-static {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--marquee-gap, 2rem);
+  }
+
+  .giga-blink-cursor {
+    animation-name: giga-blink;
+    animation-duration: 1100ms;
+    animation-timing-function: steps(1, end);
+    animation-iteration-count: infinite;
+  }
+
+  /* GlitchText's ghosts exist only during a burst, which fades them in and out. */
+  .giga-glitch-layer {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+  }
+  .giga-glitch-layer-a {
+    color: var(--glitch-a, var(--primary));
+  }
+  .giga-glitch-layer-b {
+    color: var(--glitch-b, var(--destructive));
+  }
+
+  /* Before any script runs: loops stop, and a marquee scrolls by hand instead. */
+  @media (prefers-reduced-motion: reduce) {
+    .giga-marquee {
+      overflow-x: auto;
+    }
+    .giga-marquee-track,
+    .giga-blink-cursor {
+      animation: none;
+    }
+  }
+}

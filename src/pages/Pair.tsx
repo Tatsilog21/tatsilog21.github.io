@@ -1,0 +1,695 @@
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { CheckIcon } from "lucide-react";
+import { Seo } from "@/components/Seo";
+import { Strip } from "@/components/booth/Strip";
+import { DemoFrame } from "@/components/booth/DemoFrame";
+import { PresetStrip } from "@/components/booth/PresetStrip";
+import { BorderPicker } from "@/components/booth/BorderPicker";
+import { CountPicker } from "@/components/booth/CountPicker";
+import { ModeSwitch } from "@/components/booth/ModeSwitch";
+import { Steps } from "@/components/booth/Steps";
+import { CaptureControls } from "@/components/booth/CaptureControls";
+import { useLook } from "@/components/booth/booth-state";
+import { business, countdownSeconds, poses } from "@/content/business";
+import type { Frame, PresetId, Session } from "@/lib/booth";
+import { composePair, grabHalf } from "@/lib/compose";
+import { normalizeCode, usePairing } from "@/lib/pairing";
+import type { PairMessage } from "@/lib/pairing";
+import { findFrameStyle, findPreset } from "@/lib/looks";
+import { sessionTitle, trySaveSession } from "@/lib/sessions";
+import { useCamera } from "@/lib/useCamera";
+import { cn } from "@/lib/utils";
+
+/** One frame in progress: both of us count down, each takes our own half, then they are joined. */
+type Shot = { id: string; slot: number; presetId: PresetId; mine: string | null };
+
+const WAIT_FOR_PARTNER_MS = 12_000;
+
+const inputClass =
+  "min-h-11 w-full border border-ink-border bg-transparent px-3 text-sm text-ink-foreground placeholder:text-ink-muted focus:border-ink-foreground focus:outline-none";
+const quietButton =
+  "flex min-h-11 items-center justify-center gap-2 border border-ink-border px-4 text-sm transition-colors hover:border-ink-foreground disabled:opacity-40";
+
+function emptyStrip(count: number): (Frame | null)[] {
+  return Array.from({ length: count }, () => null);
+}
+
+export default function Pair() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const { presetId, setPresetId, count, setCount, styleId, setStyleId } = useLook();
+  const preset = findPreset(presetId);
+  const frameStyle = findFrameStyle(styleId);
+
+  const localRef = useRef<HTMLVideoElement>(null);
+  const remoteRef = useRef<HTMLVideoElement>(null);
+  const camera = useCamera(localRef);
+
+  const inviteCode = normalizeCode(params.get("code") ?? "");
+  const [myName, setMyName] = useState("");
+  const [joinCode, setJoinCode] = useState(inviteCode);
+  const [frames, setFrames] = useState<(Frame | null)[]>(() => emptyStrip(count));
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const framesRef = useRef(frames);
+  const shot = useRef<Shot | null>(null);
+  const incoming = useRef<Record<string, string>>({});
+  const timers = useRef<{ tick: number | null; wait: number | null }>({ tick: null, wait: null });
+  const lastLook = useRef<PresetId | null>(null);
+
+  const pairing = usePairing({
+    getLocalStream: () => camera.stream,
+    onMessage: handleMessage,
+  });
+
+  const taken = frames.filter((frame): frame is Frame => frame !== null);
+  const remaining = count - taken.length;
+  const connected = pairing.status === "connected";
+  const hostIsMe = pairing.role !== "guest";
+
+  useEffect(() => {
+    framesRef.current = frames;
+  }, [frames]);
+
+  /* A strip can't change size half way: a new size starts it again. */
+  useEffect(() => {
+    setFrames(emptyStrip(count));
+  }, [count]);
+
+  /* Show the partner's stream in their half. */
+  useEffect(() => {
+    const element = remoteRef.current;
+    if (element === null) return;
+    if (element.srcObject !== pairing.remoteStream) element.srcObject = pairing.remoteStream;
+    if (pairing.remoteStream !== null) void element.play().catch(() => undefined);
+  }, [pairing.remoteStream]);
+
+  /* Both of us share one look: the host's, until either of us changes it. */
+  const { status: pairStatus, role: pairRole, send } = pairing;
+  useEffect(() => {
+    if (pairStatus !== "connected") {
+      lastLook.current = null;
+      return;
+    }
+    if (lastLook.current === null) {
+      lastLook.current = presetId;
+      if (pairRole === "host") send({ type: "look", presetId });
+      return;
+    }
+    if (lastLook.current !== presetId) {
+      lastLook.current = presetId;
+      send({ type: "look", presetId });
+    }
+  }, [pairStatus, pairRole, presetId, send]);
+
+  /* The host decides the strip's size and border; the guest follows. */
+  useEffect(() => {
+    if (pairStatus === "connected" && pairRole === "host") send({ type: "setup", count, styleId });
+  }, [pairStatus, pairRole, count, styleId, send]);
+
+  /* Losing the partner mid-frame abandons the frame. */
+  useEffect(() => {
+    if (pairStatus !== "connected") cancelShot();
+  }, [pairStatus]);
+
+  /* Leaving the page stops the clocks. */
+  useEffect(
+    () => () => {
+      if (timers.current.tick !== null) window.clearTimeout(timers.current.tick);
+      if (timers.current.wait !== null) window.clearTimeout(timers.current.wait);
+    },
+    [],
+  );
+
+  function clearTimers() {
+    if (timers.current.tick !== null) window.clearTimeout(timers.current.tick);
+    if (timers.current.wait !== null) window.clearTimeout(timers.current.wait);
+    timers.current = { tick: null, wait: null };
+  }
+
+  function cancelShot(message?: string) {
+    clearTimers();
+    shot.current = null;
+    setCountdown(null);
+    setBusy(false);
+    if (message !== undefined) setNotice(message);
+  }
+
+  /** Both browsers run this at the same moment: count down, then take our half. */
+  function startShot(next: Shot): void {
+    clearTimers();
+    incoming.current = Object.fromEntries(
+      Object.entries(incoming.current).filter(([id]) => id === next.id),
+    );
+    shot.current = next;
+    setBusy(true);
+    setNotice(null);
+    setCountdown(countdownSeconds);
+    let left = countdownSeconds;
+    const tick = () => {
+      left -= 1;
+      if (left > 0) {
+        setCountdown(left);
+        timers.current.tick = window.setTimeout(tick, 1000);
+        return;
+      }
+      timers.current.tick = null;
+      setCountdown(null);
+      takeMine(next.id);
+    };
+    timers.current.tick = window.setTimeout(tick, 1000);
+  }
+
+  function takeMine(shotId: string): void {
+    const current = shot.current;
+    if (current === null || current.id !== shotId) return;
+    const src = grabHalf(localRef.current);
+    if (src === null) {
+      pairing.send({ type: "abort", shotId });
+      cancelShot("Your camera wasn't ready for that frame. Try again.");
+      return;
+    }
+    current.mine = src;
+    pairing.send({ type: "photo", shotId, src });
+    timers.current.wait = window.setTimeout(() => {
+      if (shot.current?.id === shotId) {
+        cancelShot("Your partner's photo didn't arrive. Try that frame again.");
+      }
+    }, WAIT_FOR_PARTNER_MS);
+    void finishShot();
+  }
+
+  /** Runs whenever either half arrives; completes once both are here. */
+  async function finishShot(): Promise<void> {
+    const current = shot.current;
+    if (current === null || current.mine === null) return;
+    const theirs = incoming.current[current.id];
+    if (theirs === undefined) return;
+
+    const { id, slot, presetId: shotLook, mine } = current;
+    shot.current = null;
+    if (timers.current.wait !== null) window.clearTimeout(timers.current.wait);
+    timers.current.wait = null;
+    delete incoming.current[id];
+
+    /* The host is always on top, so both browsers build the identical frame. */
+    const src =
+      pairing.role === "guest" ? await composePair(theirs, mine) : await composePair(mine, theirs);
+    setBusy(false);
+    if (src === null) {
+      setNotice("Couldn't join the two photos. Try that frame again.");
+      return;
+    }
+    setFrames((currentFrames) => {
+      const next = [...currentFrames];
+      next[slot] = { id: `${id}-${slot}`, presetId: shotLook, src };
+      return next;
+    });
+  }
+
+  function resetStrip() {
+    cancelShot();
+    incoming.current = {};
+    setFrames(emptyStrip(count));
+    setNotice(null);
+  }
+
+  function handleMessage(message: PairMessage): void {
+    switch (message.type) {
+      case "look":
+        lastLook.current = message.presetId;
+        setPresetId(message.presetId);
+        return;
+      case "setup":
+        setCount(message.count);
+        setStyleId(message.styleId);
+        return;
+      case "shoot": {
+        const current = shot.current;
+        if (current !== null) {
+          /* Both of us pressed at once: the host's frame wins, the guest follows it. */
+          if (current.id === message.shotId || pairing.role === "host") return;
+        }
+        lastLook.current = message.presetId;
+        setPresetId(message.presetId);
+        startShot({ id: message.shotId, slot: message.slot, presetId: message.presetId, mine: null });
+        return;
+      }
+      case "photo":
+        incoming.current[message.shotId] = message.src;
+        void finishShot();
+        return;
+      case "abort":
+        if (shot.current?.id === message.shotId) {
+          cancelShot("Your partner's camera wasn't ready for that frame. Try again.");
+        }
+        return;
+      case "clear":
+        resetStrip();
+        return;
+      default:
+        return;
+    }
+  }
+
+  function capture() {
+    if (!connected || busy || countdown !== null) return;
+    const slot = framesRef.current.findIndex((frame) => frame === null);
+    if (slot === -1) return;
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    pairing.send({ type: "shoot", shotId: id, slot, presetId });
+    startShot({ id, slot, presetId, mine: null });
+  }
+
+  function clear() {
+    resetStrip();
+    pairing.send({ type: "clear" });
+  }
+
+  /** Saves the strip and opens it in the editor. */
+  function finish() {
+    if (taken.length === 0) {
+      setNotice("Take at least one photo first.");
+      return;
+    }
+    const names: [string, string] =
+      pairing.role === "guest" ? [pairing.partnerName, myName] : [myName, pairing.partnerName];
+    const session: Session = {
+      id: `s${Date.now().toString(36)}`,
+      title: sessionTitle("pair", names),
+      mode: "pair",
+      takenAt: Date.now(),
+      frames: taken,
+      edited: 0,
+      styleId,
+    };
+    if (!trySaveSession(session)) {
+      setNotice(
+        "This browser has no room left to save the strip. Delete some old strips under Saved and try again.",
+      );
+      return;
+    }
+    navigate(`/edit/${session.id}`);
+  }
+
+  function inviteLink(): string {
+    return `${window.location.origin}/pair?code=${pairing.code}`;
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(inviteLink());
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setNotice(`Copy this link and send it to your partner: ${inviteLink()}`);
+    }
+  }
+
+  async function shareLink() {
+    try {
+      await navigator.share({
+        title: `Join my ${business.name} booth`,
+        text: `Take a photo strip with me. Booth code: ${pairing.code}`,
+        url: inviteLink(),
+      });
+    } catch {
+      // Cancelled, or sharing isn't available: the copy button still works.
+    }
+  }
+
+  function onCreate(event: FormEvent) {
+    event.preventDefault();
+    pairing.host(myName);
+  }
+
+  function onJoin(event: FormEvent) {
+    event.preventDefault();
+    pairing.join(joinCode, myName);
+  }
+
+  const partnerLabel = pairing.partnerName !== "" ? pairing.partnerName : "Partner";
+  const myLabel = myName.trim() !== "" ? myName.trim() : "You";
+  const remotePlaceholder =
+    pairing.status === "waiting"
+      ? "Waiting for your partner to join…"
+      : pairing.status === "connected"
+        ? "Connecting video…"
+        : pairing.status === "closed"
+          ? "Your partner left"
+          : pairing.status === "opening" || pairing.status === "joining"
+            ? "Connecting…"
+            : "Your partner appears here";
+  const statusLabel =
+    pairing.status === "connected"
+      ? `Paired with ${partnerLabel}`
+      : pairing.status === "waiting"
+        ? "Waiting for partner"
+        : pairing.status === "opening" || pairing.status === "joining"
+          ? "Connecting"
+          : pairing.status === "closed"
+            ? "Partner left"
+            : "Not paired";
+  const showStart = pairing.status === "idle" || pairing.status === "error" || pairing.status === "closed";
+
+  return (
+    <main id="main" className="bg-ink text-ink-foreground">
+      <Seo
+        title={`Pair up — take a strip together, from anywhere | ${business.name}`}
+        description="Create a booth, send your partner the code, and take a four-frame photo strip together over the internet, each on your own camera."
+      />
+
+      <div className="mx-auto max-w-content px-gutter pb-10 pt-8 md:pt-10">
+        <div className="grid gap-4 border-b border-ink-border pb-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <ModeSwitch mode="pair" />
+            <Steps
+              labels={["Connect", "Shoot", "Edit & save"]}
+              current={!connected ? 1 : taken.length < count ? 2 : 3}
+            />
+          </div>
+          <CountPicker
+            value={count}
+            onChange={setCount}
+            disabled={taken.length > 0 || countdown !== null || (connected && !hostIsMe)}
+            hint={
+              connected && !hostIsMe
+                ? `${partnerLabel} chooses the size.`
+                : taken.length > 0
+                  ? "Clear the strip to change this."
+                  : undefined
+            }
+          />
+        </div>
+
+        <h1 className="sr-only">Pair up and take a photo strip together</h1>
+
+        <div className="grid gap-8 pt-6 md:grid-cols-12 md:gap-8">
+          <div className="md:col-span-7">
+            {/* The stage is the frame itself: the host on top, the guest below. */}
+            <div className="mx-auto mt-4 w-full max-w-[26rem] border border-ink-border bg-ink">
+              <div className="relative flex aspect-4/5 w-full flex-col overflow-hidden">
+                <div className={cn("relative h-1/2 overflow-hidden", hostIsMe ? "order-1" : "order-2")}>
+                  <video
+                    ref={localRef}
+                    playsInline
+                    muted
+                    aria-label="Your camera, mirrored"
+                    className={cn(
+                      "absolute inset-0 size-full scale-x-[-1] object-cover",
+                      camera.status !== "live" && "invisible",
+                    )}
+                    style={{ filter: preset.filter }}
+                  />
+                  {camera.status !== "live" ? (
+                    <DemoFrame presetId={presetId} className="absolute inset-0 size-full" />
+                  ) : null}
+                  <span className="pointer-events-none absolute left-2 top-2 bg-ink/85 px-2 py-1 font-mono text-[10px] uppercase tracking-label">
+                    {camera.status === "live" ? `● ${myLabel}` : "No camera"}
+                  </span>
+                </div>
+
+                <div
+                  className={cn(
+                    "relative h-1/2 overflow-hidden border-ink-border",
+                    hostIsMe ? "order-2 border-t" : "order-1 border-b",
+                  )}
+                >
+                  <video
+                    ref={remoteRef}
+                    playsInline
+                    muted
+                    autoPlay
+                    aria-label="Your partner's camera, mirrored"
+                    className={cn(
+                      "absolute inset-0 size-full scale-x-[-1] object-cover",
+                      pairing.remoteStream === null && "invisible",
+                    )}
+                    style={{ filter: preset.filter }}
+                  />
+                  {pairing.remoteStream === null ? (
+                    <p className="absolute inset-0 grid place-items-center px-4 text-center text-sm text-ink-muted">
+                      {remotePlaceholder}
+                    </p>
+                  ) : (
+                    <span className="pointer-events-none absolute left-2 top-2 bg-ink/85 px-2 py-1 font-mono text-[10px] uppercase tracking-label">
+                      ● {partnerLabel}
+                    </span>
+                  )}
+                </div>
+
+                <p className="pointer-events-none absolute inset-x-0 bottom-0 p-2">
+                  <span className="block bg-ink/85 px-2 py-1 text-sm">
+                    {remaining === 0
+                      ? "Strip full. Press Done to edit it, or Clear to start again."
+                      : poses[(count - remaining) % poses.length]}
+                  </span>
+                </p>
+                {countdown !== null ? (
+                  <p
+                    role="status"
+                    className="absolute inset-0 grid place-items-center bg-ink/45 font-display text-[9rem] leading-none tabular-nums"
+                  >
+                    {countdown}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="mt-3">
+              {camera.status !== "live" ? (
+                <CaptureControls
+                  cameraStatus={camera.status}
+                  countdown={countdown}
+                  remaining={remaining}
+                  total={count}
+                  busy={busy}
+                  onStartCamera={() => void camera.start()}
+                  onCapture={capture}
+                  onReset={clear}
+                  onFinish={finish}
+                />
+              ) : connected ? (
+                <CaptureControls
+                  cameraStatus="live"
+                  countdown={countdown}
+                  remaining={remaining}
+                  total={count}
+                  busy={busy}
+                  onStartCamera={() => void camera.start()}
+                  onCapture={capture}
+                  onReset={clear}
+                  onFinish={finish}
+                />
+              ) : pairing.status === "opening" || pairing.status === "joining" ? (
+                <div className="grid gap-3 border border-ink-border p-4">
+                  <p role="status" className="text-sm">
+                    {pairing.status === "opening"
+                      ? "Setting up your booth…"
+                      : `Connecting to booth ${pairing.code}…`}
+                  </p>
+                  <button type="button" onClick={pairing.leave} className={quietButton}>
+                    Cancel
+                  </button>
+                </div>
+              ) : pairing.status === "waiting" ? (
+                <div className="grid gap-4 border border-ink-border p-4">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-label text-ink-muted">
+                      Booth code
+                    </p>
+                    <p className="mt-1 font-display text-5xl tabular-nums tracking-[0.12em]">
+                      {pairing.code}
+                    </p>
+                  </div>
+                  <p className="text-sm text-ink-muted">
+                    Send your partner this code, or the link. They open the Pair page, start
+                    their camera and join. This screen switches over by itself when they do.
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <button type="button" onClick={() => void copyLink()} className={quietButton}>
+                      {copied ? "Link copied" : "Copy invite link"}
+                    </button>
+                    {typeof navigator !== "undefined" && "share" in navigator ? (
+                      <button type="button" onClick={() => void shareLink()} className={quietButton}>
+                        Share…
+                      </button>
+                    ) : null}
+                  </div>
+                  <button type="button" onClick={pairing.leave} className={quietButton}>
+                    Cancel this booth
+                  </button>
+                </div>
+              ) : showStart ? (
+                <div className="grid gap-4 border border-ink-border p-4">
+                  {pairing.status === "closed" ? (
+                    <p role="status" className="text-sm">
+                      Your partner left the booth. Your strip is still here: save it, or start a new booth.
+                    </p>
+                  ) : null}
+                  {inviteCode !== "" && pairing.status === "idle" ? (
+                    <p className="text-sm text-ink-muted">
+                      You were invited to booth <span className="text-ink-foreground">{inviteCode}</span>.
+                      Add your name and press Join.
+                    </p>
+                  ) : null}
+                  <label className="grid gap-1.5">
+                    <span className="font-mono text-[10px] uppercase tracking-label text-ink-muted">
+                      Your name (optional)
+                    </span>
+                    <input
+                      type="text"
+                      value={myName}
+                      onChange={(event) => setMyName(event.target.value)}
+                      maxLength={40}
+                      autoComplete="given-name"
+                      className={inputClass}
+                    />
+                  </label>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <form onSubmit={onCreate} className="grid content-start gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-label text-ink-muted">
+                        Start a booth
+                      </span>
+                      <button
+                        type="submit"
+                        className="flex min-h-11 items-center justify-center bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        Create a booth
+                      </button>
+                      <span className="text-xs text-ink-muted">You get a code to send.</span>
+                    </form>
+                    <form onSubmit={onJoin} className="grid content-start gap-2">
+                      <label
+                        htmlFor="join-code"
+                        className="font-mono text-[10px] uppercase tracking-label text-ink-muted"
+                      >
+                        Have a code?
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="join-code"
+                          type="text"
+                          value={joinCode}
+                          onChange={(event) => setJoinCode(normalizeCode(event.target.value))}
+                          placeholder="ABC234"
+                          maxLength={6}
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className={cn(inputClass, "font-mono uppercase tracking-[0.2em]")}
+                        />
+                        <button
+                          type="submit"
+                          disabled={joinCode.length !== 6}
+                          className="min-h-11 shrink-0 border border-ink-foreground px-4 text-sm transition-colors hover:bg-ink-border disabled:opacity-40"
+                        >
+                          Join
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {camera.message ? (
+              <p role="status" className="mt-3 border border-ink-border p-3 text-sm text-ink-muted">
+                {camera.message}
+              </p>
+            ) : null}
+            {pairing.error ? (
+              <p role="alert" className="mt-3 border border-ink-border p-3 text-sm">
+                {pairing.error}
+              </p>
+            ) : null}
+            {notice ? (
+              <p role="status" className="mt-3 flex items-start gap-2 text-sm text-ink-muted">
+                <CheckIcon className="mt-0.5 size-4 shrink-0 text-ink-blue" aria-hidden="true" />
+                {notice}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="grid content-start gap-8 md:col-span-5">
+            <section aria-labelledby="strip-heading">
+              <h2
+                id="strip-heading"
+                className="mb-2 font-mono text-[11px] uppercase tracking-label text-ink-muted"
+              >
+                Your strip
+              </h2>
+              <Strip
+                size="md"
+                frames={frames}
+                count={count}
+                frameStyle={frameStyle}
+                label={`Photo strip: ${taken.length} of ${count} photos taken`}
+              />
+            </section>
+
+            <section aria-labelledby="look-heading" className="grid gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2
+                  id="look-heading"
+                  className="font-mono text-[11px] uppercase tracking-label text-ink-muted"
+                >
+                  Look
+                </h2>
+                <span className="font-mono text-[10px] uppercase tracking-label text-ink-foreground">
+                  {preset.name}
+                  {connected ? " · shared" : ""}
+                </span>
+              </div>
+              <PresetStrip label="Choose a look" />
+              <p className="text-sm text-ink-muted">{preset.description}</p>
+            </section>
+
+            <section aria-labelledby="border-heading" className="grid gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2
+                  id="border-heading"
+                  className="font-mono text-[11px] uppercase tracking-label text-ink-muted"
+                >
+                  Border
+                </h2>
+                <span className="font-mono text-[10px] uppercase tracking-label text-ink-foreground">
+                  {frameStyle.name}
+                </span>
+              </div>
+              <BorderPicker label="Choose a border" />
+            </section>
+
+            {pairing.status !== "idle" ? (
+              <div className="grid gap-3 border border-ink-border p-4">
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-ink-muted">Pairing</span>
+                  <span>{statusLabel}</span>
+                </div>
+                {pairing.code !== "" ? (
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-ink-muted">Booth code</span>
+                    <span className="font-mono tracking-[0.15em]">{pairing.code}</span>
+                  </div>
+                ) : null}
+                <button type="button" onClick={pairing.leave} className={quietButton}>
+                  {connected ? "Leave the booth" : "Reset pairing"}
+                </button>
+                <p className="text-sm text-ink-muted">
+                  Video and photos go straight between your two browsers. Each of you saves your own
+                  copy of the strip.
+                </p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

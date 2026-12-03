@@ -1,0 +1,109 @@
+@import "tailwindcss";
+/* The token contract. A new art direction rewrites theme.css, never this file. */
+@import "./theme.css";
+
+/* The palette is one scheme, so `dark:` binds to a class nothing sets rather
+   than to the visitor's OS, which would repaint a page nobody designed. */
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --animate-fade-in: giga-fade-in 160ms ease-out;
+  --animate-scale-in: giga-scale-in 180ms ease-out;
+  --animate-slide-in-right: giga-slide-in-right 240ms ease-out;
+  --animate-slide-in-left: giga-slide-in-left 240ms ease-out;
+  --animate-slide-in-top: giga-slide-in-top 240ms ease-out;
+  --animate-slide-in-bottom: giga-slide-in-bottom 240ms ease-out;
+  --animate-accordion-down: giga-accordion-down 200ms ease-out;
+  --animate-accordion-up: giga-accordion-up 200ms ease-out;
+
+  @keyframes giga-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes giga-scale-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -48%) scale(0.97);
+    }
+  }
+  @keyframes giga-slide-in-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes giga-slide-in-left {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes giga-slide-in-top {
+    from {
+      transform: translateY(-100%);
+    }
+  }
+  @keyframes giga-slide-in-bottom {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes giga-accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+  @keyframes giga-accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+    font-weight: var(--heading-weight);
+    letter-spacing: var(--heading-tracking);
+    line-height: var(--heading-leading);
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
