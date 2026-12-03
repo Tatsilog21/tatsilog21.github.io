@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { CheckIcon } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Strip } from "@/components/booth/Strip";
@@ -18,9 +18,10 @@ import { composePair, grabHalf } from "@/lib/compose";
 import { normalizeCode, usePairing } from "@/lib/pairing";
 import type { PairMessage } from "@/lib/pairing";
 import { findFrameStyle, findPreset } from "@/lib/looks";
-import { sessionTitle, trySaveSession } from "@/lib/sessions";
+import { findSession, sessionTitle, trySaveSession } from "@/lib/sessions";
 import { useCamera } from "@/lib/useCamera";
 import { cn } from "@/lib/utils";
+import { Editor } from "@/pages/Edit";
 
 /** One frame in progress: both of us count down, each takes our own half, then they are joined. */
 type Shot = { id: string; slot: number; presetId: PresetId; mine: string | null };
@@ -37,7 +38,6 @@ function emptyStrip(count: number): (Frame | null)[] {
 }
 
 export default function Pair() {
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const { presetId, setPresetId, count, setCount, styleId, setStyleId } = useLook();
   const preset = findPreset(presetId);
@@ -55,6 +55,15 @@ export default function Pair() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /* The editor opens on top of the booth, so the pairing stays up while you edit. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingSession = useMemo(
+    () => (editingId === null ? undefined : findSession(editingId)),
+    [editingId],
+  );
+  const editingRef = useRef(false);
+  /* The saved copy of the strip in progress, so saving twice doesn't make two. */
+  const savedRef = useRef<{ id: string; key: string } | null>(null);
 
   const framesRef = useRef(frames);
   const shot = useRef<Shot | null>(null);
@@ -75,6 +84,28 @@ export default function Pair() {
   useEffect(() => {
     framesRef.current = frames;
   }, [frames]);
+
+  /* What persistStrip needs, kept fresh for effects and message handlers. */
+  const latest = useRef({ myName, partnerName: pairing.partnerName, role: pairing.role, styleId });
+  useEffect(() => {
+    latest.current = { myName, partnerName: pairing.partnerName, role: pairing.role, styleId };
+    editingRef.current = editingId !== null;
+  });
+
+  /* A full strip is saved on this device by itself, on both browsers. */
+  useEffect(() => {
+    const list = frames.filter((frame): frame is Frame => frame !== null);
+    if (count < 1 || list.length !== count) return;
+    const before = savedRef.current?.key;
+    const id = persistStrip(list);
+    if (id !== null && savedRef.current?.key !== before) {
+      setNotice(
+        "Strip full and saved on this device. Press “Done: edit & save” to decorate it, or “New strip” to keep shooting.",
+      );
+    }
+    // persistStrip only reads refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frames, count]);
 
   /* A strip can't change size half way: a new size starts it again. */
   useEffect(() => {
@@ -115,6 +146,9 @@ export default function Pair() {
   /* Losing the partner mid-frame abandons the frame. */
   useEffect(() => {
     if (pairStatus !== "connected") cancelShot();
+    /* However the booth ended, what you shot is kept. */
+    if (pairStatus === "closed" || pairStatus === "error") persistStrip();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pairStatus]);
 
   /* Leaving the page stops the clocks. */
@@ -212,7 +246,47 @@ export default function Pair() {
     });
   }
 
+  /** Saves the strip on this device. Returns its id, or null if there is nothing to save or no room. */
+  function persistStrip(list?: Frame[]): string | null {
+    const taken_ = list ?? framesRef.current.filter((frame): frame is Frame => frame !== null);
+    if (taken_.length === 0) return null;
+    const key = taken_.map((frame) => frame.id).join(",");
+    const previous = savedRef.current;
+    if (previous !== null && previous.key === key && findSession(previous.id) !== undefined) {
+      return previous.id;
+    }
+    /* Re-shooting a frame updates the same saved strip, unless it was already edited. */
+    const previousSession = previous === null ? undefined : findSession(previous.id);
+    const id =
+      previous !== null && previousSession !== undefined && previousSession.edited === 0
+        ? previous.id
+        : `s${Date.now().toString(36)}`;
+    const mine = latest.current;
+    const names: [string, string] =
+      mine.role === "guest" ? [mine.partnerName, mine.myName] : [mine.myName, mine.partnerName];
+    const session: Session = {
+      id,
+      title: sessionTitle("pair", names),
+      mode: "pair",
+      takenAt: Date.now(),
+      frames: taken_,
+      edited: 0,
+      styleId: mine.styleId,
+    };
+    if (!trySaveSession(session)) {
+      setNotice(
+        "This browser has no room left to save the strip. Delete some old strips under Saved and try again.",
+      );
+      return null;
+    }
+    savedRef.current = { id, key };
+    return id;
+  }
+
   function resetStrip() {
+    /* Starting over never throws away a strip: it is saved first. */
+    persistStrip();
+    savedRef.current = null;
     cancelShot();
     incoming.current = {};
     setFrames(emptyStrip(count));
@@ -230,6 +304,11 @@ export default function Pair() {
         setStyleId(message.styleId);
         return;
       case "shoot": {
+        if (editingRef.current) {
+          /* Busy in the editor: tell them rather than snap a photo nobody is posing for. */
+          pairing.send({ type: "abort", shotId: message.shotId });
+          return;
+        }
         const current = shot.current;
         if (current !== null) {
           /* Both of us pressed at once: the host's frame wins, the guest follows it. */
@@ -246,7 +325,12 @@ export default function Pair() {
         return;
       case "abort":
         if (shot.current?.id === message.shotId) {
-          cancelShot("Your partner's camera wasn't ready for that frame. Try again.");
+          cancelShot("Your partner wasn't ready for that frame. Try again in a moment.");
+        }
+        return;
+      case "retake":
+        if (shot.current === null) {
+          setFrames((currentFrames) => currentFrames.map((frame, at) => (at === message.slot ? null : frame)));
         }
         return;
       case "clear":
@@ -266,35 +350,57 @@ export default function Pair() {
     startShot({ id, slot, presetId, mine: null });
   }
 
-  function clear() {
-    resetStrip();
-    pairing.send({ type: "clear" });
+  /** Takes back the last photo, on both sides, so the next press re-shoots that slot. */
+  function retake() {
+    if (!connected || busy || countdown !== null) return;
+    const list = framesRef.current;
+    let last = -1;
+    list.forEach((frame, at) => {
+      if (frame !== null) last = at;
+    });
+    if (last === -1) return;
+    setFrames((currentFrames) => currentFrames.map((frame, at) => (at === last ? null : frame)));
+    pairing.send({ type: "retake", slot: last });
+    setNotice("Last photo removed. Press the camera button to take it again.");
   }
 
-  /** Saves the strip and opens it in the editor. */
+  /** The strip is saved on both sides, then both start a fresh one. */
+  function newStrip() {
+    const hadPhotos = framesRef.current.some((frame) => frame !== null);
+    resetStrip();
+    pairing.send({ type: "clear" });
+    if (hadPhotos) setNotice("Your last strip is saved. Ready for the next one!");
+  }
+
+  function clear() {
+    newStrip();
+  }
+
+  /** Leaves on purpose: the strip is saved first. */
+  function endSession() {
+    if (
+      connected &&
+      !window.confirm(
+        "End the session? Your strip stays saved on this device, and your partner will be disconnected.",
+      )
+    ) {
+      return;
+    }
+    const id = persistStrip();
+    pairing.leave();
+    setNotice(id !== null ? "Session ended. Your strip is saved on this device: open it from Saved." : null);
+  }
+
+  /** Saves the strip and opens the editor on top of the booth, so the pairing stays up. */
   function finish() {
     if (taken.length === 0) {
       setNotice("Take at least one photo first.");
       return;
     }
-    const names: [string, string] =
-      pairing.role === "guest" ? [pairing.partnerName, myName] : [myName, pairing.partnerName];
-    const session: Session = {
-      id: `s${Date.now().toString(36)}`,
-      title: sessionTitle("pair", names),
-      mode: "pair",
-      takenAt: Date.now(),
-      frames: taken,
-      edited: 0,
-      styleId,
-    };
-    if (!trySaveSession(session)) {
-      setNotice(
-        "This browser has no room left to save the strip. Delete some old strips under Saved and try again.",
-      );
-      return;
-    }
-    navigate(`/edit/${session.id}`);
+    const id = persistStrip();
+    if (id === null) return;
+    setNotice(null);
+    setEditingId(id);
   }
 
   function inviteLink(): string {
@@ -358,8 +464,10 @@ export default function Pair() {
   const showStart = pairing.status === "idle" || pairing.status === "error" || pairing.status === "closed";
 
   return (
-    <main id="main" className="bg-ink text-ink-foreground">
+    <>
+    <main id="main" inert={editingId !== null} className="bg-ink text-ink-foreground">
       <Seo
+        key={editingId === null ? "booth" : "editing"}
         title={`Pair up — take a strip together, from anywhere | ${business.name}`}
         description="Create a booth, send your partner the code, and take a four-frame photo strip together over the internet, each on your own camera."
       />
@@ -529,8 +637,18 @@ export default function Pair() {
                 <div className="grid gap-4 border border-ink-border p-4">
                   {pairing.status === "closed" ? (
                     <p role="status" className="text-sm">
-                      Your partner left the booth. Your strip is still here: save it, or start a new booth.
+                      Your partner left the booth. Your strip is saved on this device. You can edit it
+                      now, or start a new booth.
                     </p>
+                  ) : null}
+                  {pairing.status === "closed" && taken.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={finish}
+                      className="flex min-h-11 items-center justify-center bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                    >
+                      Edit my strip
+                    </button>
                   ) : null}
                   {inviteCode !== "" && pairing.status === "idle" ? (
                     <p className="text-sm text-ink-muted">
@@ -598,6 +716,27 @@ export default function Pair() {
                 </div>
               ) : null}
             </div>
+
+            {connected && taken.length > 0 ? (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={retake}
+                  disabled={busy || countdown !== null}
+                  className={quietButton}
+                >
+                  Retake last photo
+                </button>
+                <button
+                  type="button"
+                  onClick={newStrip}
+                  disabled={busy || countdown !== null}
+                  className={quietButton}
+                >
+                  New strip
+                </button>
+              </div>
+            ) : null}
 
             {camera.message ? (
               <p role="status" className="mt-3 border border-ink-border p-3 text-sm text-ink-muted">
@@ -678,8 +817,8 @@ export default function Pair() {
                     <span className="font-mono tracking-[0.15em]">{pairing.code}</span>
                   </div>
                 ) : null}
-                <button type="button" onClick={pairing.leave} className={quietButton}>
-                  {connected ? "Leave the booth" : "Reset pairing"}
+                <button type="button" onClick={endSession} className={quietButton}>
+                  {connected ? "End session" : "Reset pairing"}
                 </button>
                 <p className="text-sm text-ink-muted">
                   Video and photos go straight between your two browsers. Each of you saves your own
@@ -691,5 +830,15 @@ export default function Pair() {
         </div>
       </div>
     </main>
+    {editingSession !== undefined ? (
+      <div className="fixed inset-0 z-[60] overflow-y-auto bg-ink">
+        <Editor
+          key={editingSession.id}
+          initial={editingSession}
+          onClose={() => setEditingId(null)}
+        />
+      </div>
+    ) : null}
+    </>
   );
 }
