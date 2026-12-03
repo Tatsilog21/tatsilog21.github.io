@@ -213,7 +213,9 @@ function Slider({
   );
 }
 
-function Editor({ initial }: { initial: Session }) {
+/** `onClose` is set when the editor is shown on top of a live booth (pair mode):
+    it then closes back to the booth instead of navigating away, so the pairing stays up. */
+export function Editor({ initial, onClose }: { initial: Session; onClose?: () => void }) {
   const [session, setSession] = useState<Session>(initial);
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -345,7 +347,7 @@ function Editor({ initial }: { initial: Session }) {
         : "Saved on this device";
 
   return (
-    <main id="main" className="bg-ink text-ink-foreground">
+    <main id={onClose === undefined ? "main" : "editor-main"} className="bg-ink text-ink-foreground">
       <Seo
         title={`Edit your strip | ${business.name}`}
         description="Change the look of each photo, add stickers and text, pick a border, and download your photo strip."
@@ -354,13 +356,24 @@ function Editor({ initial }: { initial: Session }) {
       <div className="mx-auto max-w-content px-gutter pb-16 pt-6 md:pt-8">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink-border pb-4">
           <div className="grid gap-1">
-            <Link
-              to="/gallery"
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-label text-ink-muted hover:text-ink-foreground"
-            >
-              <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
-              Saved strips
-            </Link>
+            {onClose !== undefined ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-label text-ink-muted hover:text-ink-foreground"
+              >
+                <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
+                Back to the booth
+              </button>
+            ) : (
+              <Link
+                to="/gallery"
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-label text-ink-muted hover:text-ink-foreground"
+              >
+                <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
+                Saved strips
+              </Link>
+            )}
             <h1 className="font-display text-2xl md:text-3xl">Edit your strip</h1>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -752,9 +765,15 @@ function Editor({ initial }: { initial: Session }) {
             ) : null}
 
             <div className="grid gap-2 border-t border-ink-border pt-4">
-              <Link to="/booth" className={panelButton}>
-                Take another strip
-              </Link>
+              {onClose !== undefined ? (
+                <button type="button" onClick={onClose} className={panelButton}>
+                  Back to the booth
+                </button>
+              ) : (
+                <Link to="/booth" className={panelButton}>
+                  Take another strip
+                </Link>
+              )}
               <p className="text-xs text-ink-muted">
                 Your edits save on this device as you go. Download to keep the picture.
               </p>
