@@ -41,7 +41,7 @@ export function SiteFooter({ className }: { className?: string }) {
             </li>
             <li>
               <Link to="/pair" className="underline-offset-4 hover:underline">
-                Pair online
+                Pair with a partner
               </Link>
             </li>
             <li>
