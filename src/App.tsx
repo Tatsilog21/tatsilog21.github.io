@@ -10,12 +10,14 @@ import type { FrameStyleId, PresetId } from "@/lib/booth";
 import { loadPrefs, savePrefs } from "@/lib/sessions";
 
 const LINKS: readonly SiteNavLink[] = [
-  { href: "/booth", label: "Booth" },
-  { href: "/gallery", label: "Saved" },
+  { href: "/", label: "Home" },
+  { href: "/booth", label: "Solo booth" },
+  { href: "/pair", label: "Pair with a partner" },
+  { href: "/gallery", label: "Saved strips" },
 ];
 
-/* The shell: a top bar with two places to go (the booth and the saved strips),
-   the routes, and the ink footer. Solo and Pair are one switch inside the booth.
+/* The shell: a top bar with the four places to go (home, the solo booth, pairing
+   and the saved strips), the routes, and the ink footer.
    What the visitor chose for the next strip (look, size, border) lives here so
    every booth page shares it, and it is remembered for next time. */
 export default function App() {
@@ -43,7 +45,8 @@ export default function App() {
           sticky
           menuTitle="Menu"
           className="border-border"
-          linkClassName="font-mono text-[11px] uppercase tracking-label"
+          linkClassName="border-b-2 border-transparent py-1.5 font-mono text-[11px] uppercase tracking-label aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+          sheetLinkClassName="border-b border-border py-4 font-display text-2xl tracking-tight aria-[current=page]:text-primary"
         />
         <div className="flex-1">
           <Suspense fallback={<div className="min-h-screen" />}>
