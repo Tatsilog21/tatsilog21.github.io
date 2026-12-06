@@ -8,6 +8,7 @@ import { DemoFrame } from "@/components/booth/DemoFrame";
 import { PresetStrip } from "@/components/booth/PresetStrip";
 import { BorderPicker } from "@/components/booth/BorderPicker";
 import { CountPicker } from "@/components/booth/CountPicker";
+import { LayoutPicker } from "@/components/booth/LayoutPicker";
 import { ModeSwitch } from "@/components/booth/ModeSwitch";
 import { Steps } from "@/components/booth/Steps";
 import { CaptureControls } from "@/components/booth/CaptureControls";
@@ -15,6 +16,7 @@ import { useLook } from "@/components/booth/booth-state";
 import { business, countdownSeconds, poses } from "@/content/business";
 import type { Frame, PresetId, Session } from "@/lib/booth";
 import { composePair, grabHalf } from "@/lib/compose";
+import type { PairLayout } from "@/lib/compose";
 import { normalizeCode, usePairing } from "@/lib/pairing";
 import type { PairMessage } from "@/lib/pairing";
 import { findFrameStyle, findPreset } from "@/lib/looks";
@@ -55,6 +57,9 @@ export default function Pair() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /* The host decides how the two cameras sit in each photo; the guest follows. */
+  const [layout, setLayout] = useState<PairLayout>("stack");
+  const layoutRef = useRef<PairLayout>("stack");
   /* The editor opens on top of the booth, so the pairing stays up while you edit. */
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingSession = useMemo(
@@ -90,6 +95,7 @@ export default function Pair() {
   useEffect(() => {
     latest.current = { myName, partnerName: pairing.partnerName, role: pairing.role, styleId };
     editingRef.current = editingId !== null;
+    layoutRef.current = layout;
   });
 
   /* A full strip is saved on this device by itself, on both browsers. */
@@ -140,8 +146,10 @@ export default function Pair() {
 
   /* The host decides the strip's size and border; the guest follows. */
   useEffect(() => {
-    if (pairStatus === "connected" && pairRole === "host") send({ type: "setup", count, styleId });
-  }, [pairStatus, pairRole, count, styleId, send]);
+    if (pairStatus === "connected" && pairRole === "host") {
+      send({ type: "setup", count, styleId, layout });
+    }
+  }, [pairStatus, pairRole, count, styleId, layout, send]);
 
   /* Losing the partner mid-frame abandons the frame. */
   useEffect(() => {
@@ -202,7 +210,7 @@ export default function Pair() {
   function takeMine(shotId: string): void {
     const current = shot.current;
     if (current === null || current.id !== shotId) return;
-    const src = grabHalf(localRef.current);
+    const src = grabHalf(localRef.current, layoutRef.current);
     if (src === null) {
       pairing.send({ type: "abort", shotId });
       cancelShot("Your camera wasn't ready for that frame. Try again.");
@@ -233,7 +241,9 @@ export default function Pair() {
 
     /* The host is always on top, so both browsers build the identical frame. */
     const src =
-      pairing.role === "guest" ? await composePair(theirs, mine) : await composePair(mine, theirs);
+      pairing.role === "guest"
+        ? await composePair(theirs, mine, layoutRef.current)
+        : await composePair(mine, theirs, layoutRef.current);
     setBusy(false);
     if (src === null) {
       setNotice("Couldn't join the two photos. Try that frame again.");
@@ -302,6 +312,7 @@ export default function Pair() {
       case "setup":
         setCount(message.count);
         setStyleId(message.styleId);
+        setLayout(message.layout ?? "stack");
         return;
       case "shoot": {
         if (editingRef.current) {
@@ -468,7 +479,7 @@ export default function Pair() {
     <main id="main" inert={editingId !== null} className="bg-ink text-ink-foreground">
       <Seo
         key={editingId === null ? "booth" : "editing"}
-        title={`Pair up — take a strip together, from anywhere | ${business.name}`}
+        title={`Pair with a partner — take a strip together, from anywhere | ${business.name}`}
         description="Create a booth, send your partner the code, and take a four-frame photo strip together over the internet, each on your own camera."
       />
 
@@ -481,28 +492,53 @@ export default function Pair() {
               current={!connected ? 1 : taken.length < count ? 2 : 3}
             />
           </div>
-          <CountPicker
-            value={count}
-            onChange={setCount}
-            disabled={taken.length > 0 || countdown !== null || (connected && !hostIsMe)}
-            hint={
-              connected && !hostIsMe
-                ? `${partnerLabel} chooses the size.`
-                : taken.length > 0
-                  ? "Clear the strip to change this."
-                  : undefined
-            }
-          />
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+            <CountPicker
+              value={count}
+              onChange={setCount}
+              disabled={taken.length > 0 || countdown !== null || (connected && !hostIsMe)}
+              hint={
+                connected && !hostIsMe
+                  ? `${partnerLabel} chooses the size.`
+                  : taken.length > 0
+                    ? "Clear the strip to change this."
+                    : undefined
+              }
+            />
+            <LayoutPicker
+              value={layout}
+              onChange={setLayout}
+              disabled={taken.length > 0 || countdown !== null || (connected && !hostIsMe)}
+              hint={
+                connected && !hostIsMe
+                  ? `${partnerLabel} chooses the layout.`
+                  : taken.length > 0
+                    ? "Clear the strip to change this."
+                    : undefined
+              }
+            />
+          </div>
         </div>
 
-        <h1 className="sr-only">Pair up and take a photo strip together</h1>
+        <h1 className="sr-only">Pair with a partner and take a photo strip together</h1>
 
         <div className="grid gap-8 pt-6 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-7">
-            {/* The stage is the frame itself: the host on top, the guest below. */}
+            {/* The stage is the frame itself: the host on top (or left), the guest below (or right). */}
             <div className="mx-auto mt-4 w-full max-w-[26rem] border border-ink-border bg-ink">
-              <div className="relative flex aspect-4/5 w-full flex-col overflow-hidden">
-                <div className={cn("relative h-1/2 overflow-hidden", hostIsMe ? "order-1" : "order-2")}>
+              <div
+                className={cn(
+                  "relative flex aspect-4/5 w-full overflow-hidden",
+                  layout === "side" ? "flex-row" : "flex-col",
+                )}
+              >
+                <div
+                  className={cn(
+                    "relative overflow-hidden",
+                    layout === "side" ? "w-1/2" : "h-1/2",
+                    hostIsMe ? "order-1" : "order-2",
+                  )}
+                >
                   <video
                     ref={localRef}
                     playsInline
@@ -524,8 +560,15 @@ export default function Pair() {
 
                 <div
                   className={cn(
-                    "relative h-1/2 overflow-hidden border-ink-border",
-                    hostIsMe ? "order-2 border-t" : "order-1 border-b",
+                    "relative overflow-hidden border-ink-border",
+                    layout === "side" ? "w-1/2" : "h-1/2",
+                    hostIsMe
+                      ? layout === "side"
+                        ? "order-2 border-l"
+                        : "order-2 border-t"
+                      : layout === "side"
+                        ? "order-1 border-r"
+                        : "order-1 border-b",
                   )}
                 >
                   <video
@@ -569,7 +612,7 @@ export default function Pair() {
               </div>
             </div>
 
-            <div className="mt-3">
+            <div className={cn("mt-3", connected && "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-ink px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
               {camera.status !== "live" ? (
                 <CaptureControls
                   cameraStatus={camera.status}
