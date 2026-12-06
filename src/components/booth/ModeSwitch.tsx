@@ -21,7 +21,7 @@ export function ModeSwitch({ mode }: { mode: "solo" | "pair" }) {
         aria-current={mode === "pair" ? "page" : undefined}
         className={cn(base, mode === "pair" ? "bg-ink-foreground text-ink" : "bg-ink hover:bg-ink-border")}
       >
-        Pair online
+        Pair with a partner
       </Link>
     </nav>
   );
