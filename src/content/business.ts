@@ -216,7 +216,6 @@ export const business = {
     { days: "Thursday to Friday", hours: "17:00 – 22:00" },
     { days: "Saturday", hours: "12:00 – 22:00" },
     { days: "Sunday", hours: "12:00 – 18:00" },
-    { days: "Sunday", hours: "12:00 – 18:00" },
   ],
   /** What the booth itself asks of a visitor, printed on the booth pages. */
   boothNotes: [

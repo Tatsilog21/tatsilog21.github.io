@@ -262,7 +262,7 @@ export default function Home() {
       {/* 06 — where the booth is, and how to write to it. */}
       <section className="bg-secondary">
         <div className="mx-auto max-w-content px-gutter py-section">
-          <Reveal className="grid gap-10 md:grid-cols-12 md:gap-8">
+          <Reveal className="grid gap-10 md:grid-cols-12 md:items-start md:gap-8">
             <div className="md:col-span-7">
               <p className="font-mono text-[11px] uppercase tracking-label text-muted-foreground">
                 <span className="text-primary">04</span> The booth you can stand in
@@ -275,19 +275,18 @@ export default function Home() {
                 in the studio, with a bigger light and a longer queue — this site
                 is where you book the quiet hour.
               </p>
-              <dl className="mt-8 grid gap-px bg-border sm:grid-cols-2">
-                {business.studioHours.map((row) => (
-                  <div key={row.days} className="bg-background px-4 py-3">
-                    <dt className="font-mono text-[10px] uppercase tracking-label text-muted-foreground">
-                      {row.days}
-                    </dt>
-                    <dd className="mt-1 font-display text-lg tabular-nums">
-                      {row.hours}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
             </div>
+            {/* The hours sit on their own row, so the two columns above stay level. */}
+            <dl className="grid gap-px bg-border sm:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] md:order-last md:col-span-12">
+              {business.studioHours.map((row) => (
+                <div key={row.days} className="bg-background px-5 py-4">
+                  <dt className="font-mono text-[10px] uppercase tracking-label text-muted-foreground">
+                    {row.days}
+                  </dt>
+                  <dd className="mt-1 font-display text-xl tabular-nums">{row.hours}</dd>
+                </div>
+              ))}
+            </dl>
             <div className="md:col-span-5">
               <div className="border border-border bg-background p-6">
                 <h3 className="font-display text-xl">Book the studio booth</h3>
