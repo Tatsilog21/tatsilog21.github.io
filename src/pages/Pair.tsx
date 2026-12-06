@@ -251,7 +251,12 @@ export default function Pair() {
     }
     setFrames((currentFrames) => {
       const next = [...currentFrames];
-      next[slot] = { id: `${id}-${slot}`, presetId: shotLook, src };
+      next[slot] = {
+        id: `${id}-${slot}`,
+        presetId: shotLook,
+        src,
+        ...(layoutRef.current === "side" ? { wide: true } : {}),
+      };
       return next;
     });
   }
@@ -525,11 +530,16 @@ export default function Pair() {
         <div className="grid gap-8 pt-6 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-7">
             {/* The stage is the frame itself: the host on top (or left), the guest below (or right). */}
-            <div className="mx-auto mt-4 w-full max-w-[26rem] border border-ink-border bg-ink">
+            <div
+              className={cn(
+                "mx-auto mt-4 w-full border border-ink-border bg-ink",
+                layout === "side" ? "max-w-[40rem]" : "max-w-[26rem]",
+              )}
+            >
               <div
                 className={cn(
-                  "relative flex aspect-4/5 w-full overflow-hidden",
-                  layout === "side" ? "flex-row" : "flex-col",
+                  "relative flex w-full overflow-hidden",
+                  layout === "side" ? "aspect-8/5 flex-row" : "aspect-4/5 flex-col",
                 )}
               >
                 <div
@@ -812,6 +822,7 @@ export default function Pair() {
                 frames={frames}
                 count={count}
                 frameStyle={frameStyle}
+                wide={layout === "side"}
                 label={`Photo strip: ${taken.length} of ${count} photos taken`}
               />
             </section>

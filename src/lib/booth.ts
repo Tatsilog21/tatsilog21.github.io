@@ -66,6 +66,8 @@ export type Frame = {
   caption?: string;
   /** Emoji and text the visitor added in the editor. */
   stickers?: Sticker[];
+  /** A landscape (8:5) frame, from the pair booth's horizontal layout. Absent means the usual 4:5 portrait. */
+  wide?: boolean;
 };
 
 export type SessionMode = "solo" | "pair";

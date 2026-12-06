@@ -125,7 +125,10 @@ function FrameCanvas({
     <div
       ref={box}
       onPointerDown={() => onSelect(null)}
-      className="@container relative aspect-4/5 w-full touch-pan-y select-none overflow-hidden border border-ink-border bg-ink"
+      className={cn(
+        "@container relative w-full touch-pan-y select-none overflow-hidden border border-ink-border bg-ink",
+        frame.wide === true ? "aspect-8/5" : "aspect-4/5",
+      )}
     >
       <img
         src={frame.src ?? demoFrameDataUrl(frame.presetId)}

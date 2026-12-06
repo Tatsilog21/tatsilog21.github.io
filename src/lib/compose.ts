@@ -18,7 +18,14 @@ import type { FrameStyle } from "@/content/business";
 export const FRAME_W = 480;
 export const FRAME_H = 600;
 const HALF_H = FRAME_H / 2;
-const HALF_W = FRAME_W / 2;
+/** The pair booth's horizontal layout makes a landscape 8:5 frame: each partner gets a 4:5 half. */
+export const WIDE_W = 600;
+export const WIDE_H = 375;
+
+/** The pixel size of a frame, portrait or wide. */
+export function frameSize(wide: boolean): { w: number; h: number } {
+  return wide ? { w: WIDE_W, h: WIDE_H } : { w: FRAME_W, h: FRAME_H };
+}
 
 /** How two partners share a frame: one above the other, or side by side. */
 export type PairLayout = "stack" | "side";
@@ -69,11 +76,13 @@ export function grabFrame(video: HTMLVideoElement | null): string | null {
   return canvas === null ? null : canvas.toDataURL("image/jpeg", 0.85);
 }
 
-/** One half of a pair frame (8:5 when stacked, 2:5 side by side), small enough to send to a partner. */
+/** One half of a pair frame (8:5 when stacked, 4:5 side by side), small enough to send to a partner. */
 export function grabHalf(video: HTMLVideoElement | null, layout: PairLayout = "stack"): string | null {
   if (!videoReady(video)) return null;
   const canvas =
-    layout === "side" ? drawMirrored(video, HALF_W, FRAME_H) : drawMirrored(video, FRAME_W, HALF_H);
+    layout === "side"
+      ? drawMirrored(video, WIDE_W / 2, WIDE_H)
+      : drawMirrored(video, FRAME_W, HALF_H);
   if (canvas === null) return null;
   let url = "";
   for (const quality of [0.78, 0.6, 0.45, 0.3]) {
@@ -92,7 +101,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Joins two halves into one 4:5 pair frame: the host on top (or on the left), the guest below (or on the right). */
+/** Joins two halves into one pair frame (4:5 stacked, 8:5 side by side): the host on top (or on the left), the guest below (or on the right). */
 export async function composePair(
   first: string,
   second: string,
@@ -100,16 +109,17 @@ export async function composePair(
 ): Promise<string | null> {
   try {
     const [a, b] = await Promise.all([loadImage(first), loadImage(second)]);
+    const { w, h } = frameSize(layout === "side");
     const canvas = document.createElement("canvas");
-    canvas.width = FRAME_W;
-    canvas.height = FRAME_H;
+    canvas.width = w;
+    canvas.height = h;
     const context = canvas.getContext("2d");
     if (context === null) return null;
     context.fillStyle = "#070d1f";
-    context.fillRect(0, 0, FRAME_W, FRAME_H);
+    context.fillRect(0, 0, w, h);
     if (layout === "side") {
-      context.drawImage(a, 0, 0, HALF_W, FRAME_H);
-      context.drawImage(b, HALF_W, 0, HALF_W, FRAME_H);
+      context.drawImage(a, 0, 0, w / 2, h);
+      context.drawImage(b, w / 2, 0, w / 2, h);
     } else {
       context.drawImage(a, 0, 0, FRAME_W, HALF_H);
       context.drawImage(b, 0, HALF_H, FRAME_W, HALF_H);
@@ -207,10 +217,15 @@ function drawStickers(context: Ctx, stickers: readonly Sticker[], x: number, y: 
  * Safari has no canvas `filter`. There the picture is wrapped in an SVG whose
  * <image> carries the CSS filter, and that SVG is drawn instead.
  */
-async function filteredViaSvg(src: string, filter: string): Promise<HTMLImageElement | null> {
+async function filteredViaSvg(
+  src: string,
+  filter: string,
+  w: number,
+  h: number,
+): Promise<HTMLImageElement | null> {
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${FRAME_W}" height="${FRAME_H}">` +
-    `<image width="${FRAME_W}" height="${FRAME_H}" preserveAspectRatio="xMidYMid slice" href="${src}" xlink:href="${src}" style="filter:${filter}"/></svg>`;
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}">` +
+    `<image width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href="${src}" xlink:href="${src}" style="filter:${filter}"/></svg>`;
   try {
     return await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
   } catch {
@@ -237,6 +252,7 @@ async function ensureFonts(): Promise<void> {
 export async function renderStripPng(session: Session): Promise<Blob | null> {
   const frames = session.frames;
   if (frames.length === 0) return null;
+  const { w: FW, h: FH } = frameSize(frames.some((frame) => frame.wide === true));
 
   const style = findFrameStyle(session.styleId);
   const showFooter = session.footer !== false;
@@ -246,8 +262,8 @@ export async function renderStripPng(session: Session): Promise<Blob | null> {
   const pad = 28;
   const gap = 16;
   const footer = showFooter ? 84 : pad;
-  const width = edge * 2 + pad * 2 + cols * FRAME_W + (cols - 1) * gap;
-  const height = pad + rows * FRAME_H + (rows - 1) * gap + footer;
+  const width = edge * 2 + pad * 2 + cols * FW + (cols - 1) * gap;
+  const height = pad + rows * FH + (rows - 1) * gap + footer;
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -263,37 +279,37 @@ export async function renderStripPng(session: Session): Promise<Blob | null> {
   const canFilter = typeof (context as { filter?: unknown }).filter === "string";
 
   for (const [index, frame] of frames.entries()) {
-    const x = edge + pad + (index % cols) * (FRAME_W + gap);
-    const y = pad + Math.floor(index / cols) * (FRAME_H + gap);
+    const x = edge + pad + (index % cols) * (FW + gap);
+    const y = pad + Math.floor(index / cols) * (FH + gap);
     const src = frame.src ?? demoFrameDataUrl(frame.presetId);
     const filter = frameFilter(frame);
 
     context.save();
     context.beginPath();
-    context.rect(x, y, FRAME_W, FRAME_H);
+    context.rect(x, y, FW, FH);
     context.clip();
     try {
       const image = await loadImage(src);
       if (filter === "none") {
-        context.drawImage(image, x, y, FRAME_W, FRAME_H);
+        context.drawImage(image, x, y, FW, FH);
       } else if (canFilter) {
         context.filter = filter;
-        context.drawImage(image, x, y, FRAME_W, FRAME_H);
+        context.drawImage(image, x, y, FW, FH);
         context.filter = "none";
       } else {
-        const filtered = await filteredViaSvg(src, filter);
-        context.drawImage(filtered ?? image, x, y, FRAME_W, FRAME_H);
+        const filtered = await filteredViaSvg(src, filter, FW, FH);
+        context.drawImage(filtered ?? image, x, y, FW, FH);
       }
-      drawStickers(context, frame.stickers ?? [], x, y, FRAME_W, FRAME_H);
+      drawStickers(context, frame.stickers ?? [], x, y, FW, FH);
     } catch {
       context.fillStyle = style.line;
-      context.fillRect(x, y, FRAME_W, FRAME_H);
+      context.fillRect(x, y, FW, FH);
     }
     context.restore();
 
     context.strokeStyle = style.line;
     context.lineWidth = 2;
-    context.strokeRect(x - 1, y - 1, FRAME_W + 2, FRAME_H + 2);
+    context.strokeRect(x - 1, y - 1, FW + 2, FH + 2);
   }
 
   if (showFooter) {

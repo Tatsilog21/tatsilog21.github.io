@@ -27,8 +27,11 @@ export function Strip({
   footer,
   className,
   label,
+  wide,
 }: {
   frames: readonly (Frame | null)[];
+  /** Landscape (8:5) cells. Defaults to whatever the frames are. */
+  wide?: boolean;
   /** How many cells the strip has. Defaults to the frames given. */
   count?: number;
   frameStyle?: FrameStyle;
@@ -49,7 +52,9 @@ export function Strip({
   const total = Math.max(1, count ?? frames.length);
   const cells = Array.from({ length: total }, (_, index) => frames[index] ?? null);
   const isFinal = layout === "final";
-  const cols = isFinal ? finalCols(total) : sheetCols(total);
+  const isWide = wide ?? frames.some((frame) => frame?.wide === true);
+  /* Wide frames are twice as wide for their height, so the contact sheet uses two columns. */
+  const cols = isFinal ? finalCols(total) : isWide ? Math.min(2, total) : sheetCols(total);
   const film = isFinal && frameStyle.pattern === "film";
   const gap = size === "sm" ? "gap-1.5" : "gap-2";
   const pad = size === "sm" ? "p-1.5" : size === "md" ? "p-2.5" : "p-3";
@@ -112,7 +117,7 @@ export function Strip({
                 </div>
               ) : null}
               <div
-                className="@container relative aspect-4/5 overflow-hidden"
+                className={cn("@container relative overflow-hidden", isWide ? "aspect-8/5" : "aspect-4/5")}
                 style={{ outline: `1px solid ${frameStyle.line}` }}
               >
                 {frame !== null ? (
@@ -120,8 +125,8 @@ export function Strip({
                     <img
                       src={frame.src ?? demoFrameDataUrl(frame.presetId)}
                       alt=""
-                      width={480}
-                      height={600}
+                      width={isWide ? 600 : 480}
+                      height={isWide ? 375 : 600}
                       loading="lazy"
                       decoding="async"
                       draggable={false}
