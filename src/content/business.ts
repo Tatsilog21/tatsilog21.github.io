@@ -233,7 +233,7 @@ export const business = {
     {
       id: "pair" as const,
       name: "Pair",
-      summary: "Two people, anywhere: pair online and take every frame together.",
+      summary: "Two people, anywhere: pair with a partner and take every frame together.",
     },
   ],
   /** The sample session the gallery opens with until the visitor saves one. */
