@@ -14,6 +14,7 @@ import type { DataConnection, MediaConnection } from "peerjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { frameStyles, presets, stripSizes } from "@/content/business";
 import type { FrameStyleId, PresetId } from "./booth";
+import type { PairLayout } from "./compose";
 
 /** Leave empty for PeerJS's public broker, or e.g. { host: "peer.example.com", port: 443, path: "/", secure: true }. */
 const PEER_SERVER: { host?: string; port?: number; path?: string; secure?: boolean } = {};
@@ -70,7 +71,7 @@ export type PairMessage =
   | { type: "hello"; name: string }
   | { type: "full" }
   | { type: "look"; presetId: PresetId }
-  | { type: "setup"; count: number; styleId: FrameStyleId }
+  | { type: "setup"; count: number; styleId: FrameStyleId; layout?: PairLayout }
   | { type: "shoot"; shotId: string; slot: number; presetId: PresetId }
   | { type: "photo"; shotId: string; src: string }
   | { type: "abort"; shotId: string }
@@ -95,7 +96,8 @@ function isWireMessage(data: unknown): data is WireMessage {
       return (
         typeof m.count === "number" &&
         stripSizes.includes(m.count) &&
-        frameStyles.some((style) => style.id === m.styleId)
+        frameStyles.some((style) => style.id === m.styleId) &&
+        (m.layout === undefined || m.layout === "stack" || m.layout === "side")
       );
     case "shoot":
       return typeof m.shotId === "string" && typeof m.slot === "number" && knownLook;

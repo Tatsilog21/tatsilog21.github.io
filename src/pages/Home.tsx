@@ -92,7 +92,7 @@ export default function Home() {
                 to="/pair"
                 className="inline-flex items-center gap-2 border-b border-ink-border pb-1 text-sm font-medium text-ink-foreground underline-offset-4 hover:border-ink-foreground"
               >
-                Pair up online
+                Pair with a partner
                 <ArrowRightIcon className="size-4" aria-hidden="true" />
               </Link>
             </div>

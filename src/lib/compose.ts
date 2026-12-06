@@ -18,6 +18,10 @@ import type { FrameStyle } from "@/content/business";
 export const FRAME_W = 480;
 export const FRAME_H = 600;
 const HALF_H = FRAME_H / 2;
+const HALF_W = FRAME_W / 2;
+
+/** How two partners share a frame: one above the other, or side by side. */
+export type PairLayout = "stack" | "side";
 /** A half-frame travels over a data channel, so it is kept small. */
 const MAX_HALF_CHARS = 60_000;
 
@@ -65,10 +69,11 @@ export function grabFrame(video: HTMLVideoElement | null): string | null {
   return canvas === null ? null : canvas.toDataURL("image/jpeg", 0.85);
 }
 
-/** The top or bottom half (8:5) of a pair frame, small enough to send to a partner. */
-export function grabHalf(video: HTMLVideoElement | null): string | null {
+/** One half of a pair frame (8:5 when stacked, 2:5 side by side), small enough to send to a partner. */
+export function grabHalf(video: HTMLVideoElement | null, layout: PairLayout = "stack"): string | null {
   if (!videoReady(video)) return null;
-  const canvas = drawMirrored(video, FRAME_W, HALF_H);
+  const canvas =
+    layout === "side" ? drawMirrored(video, HALF_W, FRAME_H) : drawMirrored(video, FRAME_W, HALF_H);
   if (canvas === null) return null;
   let url = "";
   for (const quality of [0.78, 0.6, 0.45, 0.3]) {
@@ -87,10 +92,14 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Stacks two halves into one 4:5 pair frame: the host on top, the guest below. */
-export async function composePair(top: string, bottom: string): Promise<string | null> {
+/** Joins two halves into one 4:5 pair frame: the host on top (or on the left), the guest below (or on the right). */
+export async function composePair(
+  first: string,
+  second: string,
+  layout: PairLayout = "stack",
+): Promise<string | null> {
   try {
-    const [a, b] = await Promise.all([loadImage(top), loadImage(bottom)]);
+    const [a, b] = await Promise.all([loadImage(first), loadImage(second)]);
     const canvas = document.createElement("canvas");
     canvas.width = FRAME_W;
     canvas.height = FRAME_H;
@@ -98,8 +107,13 @@ export async function composePair(top: string, bottom: string): Promise<string |
     if (context === null) return null;
     context.fillStyle = "#070d1f";
     context.fillRect(0, 0, FRAME_W, FRAME_H);
-    context.drawImage(a, 0, 0, FRAME_W, HALF_H);
-    context.drawImage(b, 0, HALF_H, FRAME_W, HALF_H);
+    if (layout === "side") {
+      context.drawImage(a, 0, 0, HALF_W, FRAME_H);
+      context.drawImage(b, HALF_W, 0, HALF_W, FRAME_H);
+    } else {
+      context.drawImage(a, 0, 0, FRAME_W, HALF_H);
+      context.drawImage(b, 0, HALF_H, FRAME_W, HALF_H);
+    }
     return canvas.toDataURL("image/jpeg", 0.85);
   } catch {
     return null;
