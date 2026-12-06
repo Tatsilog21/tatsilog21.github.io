@@ -202,7 +202,7 @@ export default function Booth() {
               </div>
             </div>
 
-            <div className="mt-3">
+            <div className={cn("mt-3", "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-ink px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
               <CaptureControls
                 cameraStatus={camera.status}
                 countdown={countdown}
