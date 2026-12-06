@@ -37,8 +37,10 @@ export type SiteHeaderProps = {
   navLabel?: string;
   /** The header bar (its ground, border, height). */
   className?: string;
-  /** Each link in the row and the menu. */
+  /** Each link in the desktop row. */
   linkClassName?: string;
+  /** Each link in the phone menu (large, easy to tap). */
+  sheetLinkClassName?: string;
 };
 
 const ROUTE_RE = /^\/(?!\/)/;
@@ -90,6 +92,7 @@ export function SiteHeader({
   navLabel = HEADER_NAV_LABEL,
   className,
   linkClassName,
+  sheetLinkClassName,
 }: SiteHeaderProps) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -99,7 +102,7 @@ export function SiteHeader({
   );
   const sheetLink = cn(
     "block py-3 text-lg font-medium text-foreground",
-    linkClassName,
+    sheetLinkClassName,
   );
 
   return (
