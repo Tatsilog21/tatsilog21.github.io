@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckIcon, SparklesIcon } from "lucide-react";
+import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { MiniStrip, Strip } from "@/components/booth/Strip";
 import { DemoFrame } from "@/components/booth/DemoFrame";
@@ -56,6 +56,8 @@ export default function Booth() {
     if (editingId !== null) window.scrollTo({ top: 0 });
   }, [editingId]);
   const timer = useRef<number | null>(null);
+  /* True from the press of the shutter until the photo is taken: a double tap can't start two countdowns. */
+  const shooting = useRef(false);
   const framesRef = useRef(frames);
   useEffect(() => {
     framesRef.current = frames;
@@ -80,8 +82,28 @@ export default function Booth() {
     [],
   );
 
+  /* However it happened, a full strip never keeps a countdown on screen. */
+  useEffect(() => {
+    if (remaining === 0 && countdown !== null) {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+      shooting.current = false;
+      setCountdown(null);
+    }
+  }, [remaining, countdown]);
+
+  /* Once the last photo is in, the strip opens for editing right here, without another press. */
+  useEffect(() => {
+    if (remaining !== 0 || count < 1 || editingId !== null) return;
+    const opening = window.setTimeout(() => finish(), 1300);
+    return () => window.clearTimeout(opening);
+    // Only a change in how many photos are left should restart this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remaining]);
+
   function capture() {
-    if (countdown !== null || busy || remaining === 0) return;
+    if (shooting.current || countdown !== null || busy || remaining === 0) return;
+    shooting.current = true;
     setNotice(null);
     setCountdown(countdownSeconds);
     let left = countdownSeconds;
@@ -93,6 +115,7 @@ export default function Booth() {
         return;
       }
       timer.current = null;
+      shooting.current = false;
       setCountdown(null);
       /* The photo is taken now, when the clock reaches zero. */
       const src = camera.status === "live" ? grabFrame(videoRef.current) : null;
@@ -121,6 +144,7 @@ export default function Booth() {
   function clear() {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
+    shooting.current = false;
     setCountdown(null);
     setFrames(emptyFrames(count));
     setNotice(null);
@@ -245,11 +269,11 @@ export default function Booth() {
                     {promptText}
                   </p>
                 </div>
-                {countdown !== null ? (
+                {countdown !== null && remaining > 0 ? (
                   <p
                     key={countdown}
                     role="status"
-                    className="count-pop absolute inset-0 grid place-items-center bg-ink/35 font-display text-[26vw] leading-none tabular-nums backdrop-blur-[2px] sm:text-[9rem]"
+                    className="count-pop absolute inset-0 grid place-items-center bg-ink/35 font-display text-[26vw] leading-none tabular-nums sm:text-[9rem]"
                   >
                     {countdown}
                   </p>
@@ -294,12 +318,25 @@ export default function Booth() {
               className="glass fade-up p-4"
               style={{ animationDelay: "160ms" }}
             >
-              <h2
-                id="strip-heading"
-                className="mb-2 font-mono text-[11px] uppercase tracking-label text-ink-muted"
-              >
-                Your strip
-              </h2>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2
+                  id="strip-heading"
+                  className="font-mono text-[11px] uppercase tracking-label text-ink-muted"
+                >
+                  Your strip
+                </h2>
+                {taken.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={finish}
+                    disabled={busy}
+                    className="glow inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                  >
+                    <PencilIcon className="size-3.5" aria-hidden="true" />
+                    Edit strip
+                  </button>
+                ) : null}
+              </div>
               <Strip
                 size="md"
                 frames={frames}

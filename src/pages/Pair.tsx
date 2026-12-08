@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { CheckIcon, SparklesIcon } from "lucide-react";
+import { CheckIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { MiniStrip, Strip } from "@/components/booth/Strip";
 import { DemoFrame } from "@/components/booth/DemoFrame";
@@ -374,8 +374,24 @@ export default function Pair() {
     }
   }
 
+  /* However it happened, a full strip never keeps a countdown on screen. */
+  useEffect(() => {
+    if (remaining === 0 && countdown !== null) cancelShot();
+    // cancelShot only touches refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remaining, countdown]);
+
+  /* Once the last photo is in, the strip opens for editing right here, without another press. */
+  useEffect(() => {
+    if (remaining !== 0 || count < 1 || editingId !== null) return;
+    const opening = window.setTimeout(() => finish(), 1300);
+    return () => window.clearTimeout(opening);
+    // Only a change in how many photos are left should restart this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remaining]);
+
   function capture() {
-    if (!connected || busy || countdown !== null) return;
+    if (!connected || busy || countdown !== null || shot.current !== null) return;
     const slot = framesRef.current.findIndex((frame) => frame === null);
     if (slot === -1) return;
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -643,11 +659,11 @@ export default function Pair() {
                     {promptText}
                   </span>
                 </p>
-                {countdown !== null ? (
+                {countdown !== null && remaining > 0 ? (
                   <p
                     key={countdown}
                     role="status"
-                    className="count-pop absolute inset-0 z-20 grid place-items-center bg-ink/35 font-display text-[9rem] leading-none tabular-nums backdrop-blur-[2px]"
+                    className="count-pop absolute inset-0 z-20 grid place-items-center bg-ink/35 font-display text-[9rem] leading-none tabular-nums"
                   >
                     {countdown}
                   </p>
@@ -845,14 +861,31 @@ export default function Pair() {
             ) : null}
           </div>
 
-          <div className="grid content-start gap-8 md:col-span-5">
-            <section aria-labelledby="strip-heading">
-              <h2
-                id="strip-heading"
-                className="mb-2 font-mono text-[11px] uppercase tracking-label text-ink-muted"
-              >
-                Your strip
-              </h2>
+          <div className="grid content-start gap-5 md:col-span-5">
+            <section
+              aria-labelledby="strip-heading"
+              className="glass fade-up p-4"
+              style={{ animationDelay: "160ms" }}
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2
+                  id="strip-heading"
+                  className="font-mono text-[11px] uppercase tracking-label text-ink-muted"
+                >
+                  Your strip
+                </h2>
+                {taken.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={finish}
+                    disabled={busy}
+                    className="glow inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                  >
+                    <PencilIcon className="size-3.5" aria-hidden="true" />
+                    Edit strip
+                  </button>
+                ) : null}
+              </div>
               <Strip
                 size="md"
                 frames={frames}
@@ -863,7 +896,11 @@ export default function Pair() {
               />
             </section>
 
-            <section aria-labelledby="look-heading" className="grid gap-2">
+            <section
+              aria-labelledby="look-heading"
+              className="glass fade-up grid gap-2 p-4"
+              style={{ animationDelay: "240ms" }}
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <h2
                   id="look-heading"
@@ -880,7 +917,11 @@ export default function Pair() {
               <p className="text-sm text-ink-muted">{preset.description}</p>
             </section>
 
-            <section aria-labelledby="border-heading" className="grid gap-2">
+            <section
+              aria-labelledby="border-heading"
+              className="glass fade-up grid gap-2 p-4"
+              style={{ animationDelay: "320ms" }}
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <h2
                   id="border-heading"

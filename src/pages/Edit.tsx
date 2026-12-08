@@ -503,7 +503,7 @@ export function Editor({
                 className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-label text-ink-muted hover:text-ink-foreground"
               >
                 <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
-                Back to the booth
+                Back to the camera
               </button>
             ) : (
               <Link
@@ -910,7 +910,7 @@ export function Editor({
             <div className="grid gap-2 border-t border-ink-border pt-4">
               {onClose !== undefined ? (
                 <button type="button" onClick={onClose} className={panelButton}>
-                  Back to the booth
+                  Back to the camera
                 </button>
               ) : (
                 <Link to="/booth" className={panelButton}>
