@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, SparklesIcon } from "lucide-react";
 import { Seo } from "@/components/Seo";
-import { Strip } from "@/components/booth/Strip";
+import { MiniStrip, Strip } from "@/components/booth/Strip";
 import { DemoFrame } from "@/components/booth/DemoFrame";
 import { PresetStrip } from "@/components/booth/PresetStrip";
 import { BorderPicker } from "@/components/booth/BorderPicker";
@@ -32,6 +32,19 @@ export default function Booth() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /* Bumped each time a photo is taken, to play the shutter flash. */
+  const [flashKey, setFlashKey] = useState(0);
+  /* On a phone, a swipe during the countdown must not scroll the page away. */
+  const counting = countdown !== null;
+  useEffect(() => {
+    if (!counting || !window.matchMedia("(pointer: coarse)").matches) return;
+    const html = document.documentElement;
+    const before = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = before;
+    };
+  }, [counting]);
   /* Editing happens right here on the booth page: the editor takes the place of the camera view. */
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingSession = useMemo(
@@ -100,6 +113,7 @@ export default function Booth() {
         next[index] = frame;
         return next;
       });
+      setFlashKey((key) => key + 1);
     };
     timer.current = window.setTimeout(tick, 1000);
   }
@@ -149,6 +163,11 @@ export default function Booth() {
 
   const locked = taken.length > 0 || countdown !== null;
 
+  const promptText =
+    remaining === 0
+      ? "Strip full. Press Done to edit it, or Clear to start again."
+      : poses[(count - remaining) % poses.length];
+
   return (
     <>
     <main id="main" className={cn("text-ink-foreground", editingId !== null && "hidden")}>
@@ -161,7 +180,7 @@ export default function Booth() {
         <h1 className="sr-only">Take a photo strip</h1>
 
         {/* One bar: which booth, how many photos, where you are. */}
-        <div className="grid gap-4 border-b border-ink-border pb-5">
+        <div className="glass fade-up grid gap-4 p-4 md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <ModeSwitch mode="solo" />
             <Steps labels={["Set up", "Shoot", "Edit & save"]} current={step} />
@@ -176,8 +195,8 @@ export default function Booth() {
 
         <div className="grid gap-8 pt-6 md:grid-cols-12 md:gap-8">
           {/* The camera and the one thing to press. */}
-          <div className="md:col-span-7">
-            <div className="glass relative overflow-hidden">
+          <div className="fade-up md:col-span-7" style={{ animationDelay: "80ms" }}>
+            <div className={cn("glass relative overflow-hidden", camera.status === "live" && "live-ring")}>
               <div className="relative aspect-4/5 w-full overflow-hidden sm:aspect-4/3">
                 <video
                   ref={videoRef}
@@ -194,31 +213,52 @@ export default function Booth() {
                   <DemoFrame presetId={presetId} className="absolute inset-0 size-full" />
                 ) : null}
 
+                {camera.status === "live" ? (
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-4">
+                    <span className="absolute left-0 top-0 size-6 rounded-tl-lg border-l-2 border-t-2 border-white/70" />
+                    <span className="absolute right-0 top-0 size-6 rounded-tr-lg border-r-2 border-t-2 border-white/70" />
+                    <span className="absolute bottom-0 left-0 size-6 rounded-bl-lg border-b-2 border-l-2 border-white/70" />
+                    <span className="absolute bottom-0 right-0 size-6 rounded-br-lg border-b-2 border-r-2 border-white/70" />
+                  </div>
+                ) : null}
                 <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
-                  <span className="bg-ink/85 px-2 py-1 font-mono text-[10px] uppercase tracking-label">
-                    {camera.status === "live" ? "● Live" : "No camera"}
+                  <span className="flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
+                    {camera.status === "live" ? (
+                      <>
+                        <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
+                        Live
+                      </>
+                    ) : (
+                      "No camera"
+                    )}
                   </span>
-                  <span className="bg-ink/85 px-2 py-1 font-mono text-[10px] uppercase tracking-label">
+                  <span className="rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
                     {taken.length} / {count} · {preset.name}
                   </span>
                 </div>
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3">
-                  <p className="bg-ink/85 px-2 py-1 text-sm">
-                    {remaining === 0
-                      ? "Strip full. Press Done to edit it, or Clear to start again."
-                      : poses[(count - remaining) % poses.length]}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3">
+                  <p
+                    key={promptText}
+                    className="fade-up flex w-fit max-w-full items-center gap-2 rounded-full border border-ink-border bg-ink/55 px-4 py-2 text-sm backdrop-blur-md"
+                  >
+                    <SparklesIcon className="size-4 shrink-0 text-ink-blue" aria-hidden="true" />
+                    {promptText}
                   </p>
                 </div>
                 {countdown !== null ? (
                   <p
+                    key={countdown}
                     role="status"
-                    className="absolute inset-0 grid place-items-center bg-ink/45 font-display text-[26vw] leading-none tabular-nums sm:text-[9rem]"
+                    className="count-pop absolute inset-0 grid place-items-center bg-ink/35 font-display text-[26vw] leading-none tabular-nums backdrop-blur-[2px] sm:text-[9rem]"
                   >
                     {countdown}
                   </p>
                 ) : null}
+                {flashKey > 0 ? <div key={flashKey} aria-hidden="true" className="shutter-flash" /> : null}
               </div>
             </div>
+
+            <MiniStrip className="mt-3 md:hidden" frames={frames} count={count} />
 
             <div className={cn("mt-3", "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-background/80 backdrop-blur-xl px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
               <CaptureControls
@@ -248,8 +288,12 @@ export default function Booth() {
           </div>
 
           {/* Look, border, and the strip filling up. */}
-          <div className="grid content-start gap-8 md:col-span-5">
-            <section aria-labelledby="strip-heading">
+          <div className="grid content-start gap-5 md:col-span-5">
+            <section
+              aria-labelledby="strip-heading"
+              className="glass fade-up p-4"
+              style={{ animationDelay: "160ms" }}
+            >
               <h2
                 id="strip-heading"
                 className="mb-2 font-mono text-[11px] uppercase tracking-label text-ink-muted"
@@ -265,7 +309,11 @@ export default function Booth() {
               />
             </section>
 
-            <section aria-labelledby="look-heading" className="grid gap-2">
+            <section
+              aria-labelledby="look-heading"
+              className="glass fade-up grid gap-2 p-4"
+              style={{ animationDelay: "240ms" }}
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <h2
                   id="look-heading"
@@ -281,7 +329,11 @@ export default function Booth() {
               <p className="text-sm text-ink-muted">{preset.description}</p>
             </section>
 
-            <section aria-labelledby="border-heading" className="grid gap-2">
+            <section
+              aria-labelledby="border-heading"
+              className="glass fade-up grid gap-2 p-4"
+              style={{ animationDelay: "320ms" }}
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <h2
                   id="border-heading"
@@ -303,7 +355,17 @@ export default function Booth() {
       </div>
     </main>
     {editingSession !== undefined ? (
-      <Editor key={editingSession.id} initial={editingSession} onClose={() => setEditingId(null)} />
+      <Editor
+        key={editingSession.id}
+        initial={editingSession}
+        onClose={() => setEditingId(null)}
+        header={
+          <div className="glass flex flex-wrap items-center justify-between gap-4 p-4 md:p-5">
+            <ModeSwitch mode="solo" />
+            <Steps labels={["Set up", "Shoot", "Edit & save"]} current={3} />
+          </div>
+        }
+      />
     ) : null}
     </>
   );

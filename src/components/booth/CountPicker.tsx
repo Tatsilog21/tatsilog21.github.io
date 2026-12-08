@@ -21,7 +21,7 @@ export function CountPicker({
       <span className="font-mono text-[11px] uppercase tracking-label text-ink-muted">
         Photos in strip
       </span>
-      <div role="group" aria-label="Photos in the strip" className="inline-grid grid-flow-col gap-px overflow-hidden rounded-xl bg-ink-border p-px [&>*]:rounded-none">
+      <div role="group" aria-label="Photos in the strip" className="inline-flex gap-1 rounded-xl border border-ink-border bg-white/5 p-1 backdrop-blur">
         {stripSizes.map((size) => {
           const selected = size === value;
           return (
@@ -32,8 +32,8 @@ export function CountPicker({
               disabled={disabled && !selected}
               onClick={() => onChange(size)}
               className={cn(
-                "min-h-11 min-w-12 px-3 font-display text-lg tabular-nums transition-colors disabled:opacity-35",
-                selected ? "bg-ink-foreground text-ink" : "bg-ink text-ink-foreground hover:bg-ink-border",
+                "min-h-11 min-w-12 rounded-lg px-3 font-display text-lg tabular-nums transition-colors disabled:opacity-35",
+                selected ? "bg-primary text-primary-foreground shadow-[0_6px_20px_-6px_rgba(47,107,255,0.9)]" : "text-ink-foreground hover:bg-white/10",
               )}
             >
               {size}

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, SparklesIcon } from "lucide-react";
 import { Seo } from "@/components/Seo";
-import { Strip } from "@/components/booth/Strip";
+import { MiniStrip, Strip } from "@/components/booth/Strip";
 import { DemoFrame } from "@/components/booth/DemoFrame";
 import { PresetStrip } from "@/components/booth/PresetStrip";
 import { BorderPicker } from "@/components/booth/BorderPicker";
@@ -57,6 +57,19 @@ export default function Pair() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /* Bumped each time a photo is taken, to play the shutter flash. */
+  const [flashKey, setFlashKey] = useState(0);
+  /* On a phone, a swipe during the countdown must not scroll the page away. */
+  const counting = countdown !== null;
+  useEffect(() => {
+    if (!counting || !window.matchMedia("(pointer: coarse)").matches) return;
+    const html = document.documentElement;
+    const before = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = before;
+    };
+  }, [counting]);
   /* The host decides how the two cameras sit in each photo; the guest follows. */
   const [layout, setLayout] = useState<PairLayout>("stack");
   const layoutRef = useRef<PairLayout>("stack");
@@ -262,6 +275,7 @@ export default function Pair() {
       };
       return next;
     });
+    setFlashKey((key) => key + 1);
   }
 
   /** Saves the strip on this device. Returns its id, or null if there is nothing to save or no room. */
@@ -482,6 +496,11 @@ export default function Pair() {
             : "Not paired";
   const showStart = pairing.status === "idle" || pairing.status === "error" || pairing.status === "closed";
 
+  const promptText =
+    remaining === 0
+      ? "Strip full. Press Done to edit it, or Clear to start again."
+      : poses[(count - remaining) % poses.length];
+
   return (
     <>
     <main id="main" inert={editingId !== null} className={cn("text-ink-foreground", editingId !== null && "hidden")}>
@@ -492,7 +511,7 @@ export default function Pair() {
       />
 
       <div className="mx-auto max-w-content px-gutter pb-10 pt-8 md:pt-10">
-        <div className="grid gap-4 border-b border-ink-border pb-5">
+        <div className="glass fade-up grid gap-4 p-4 md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <ModeSwitch mode="pair" />
             <Steps
@@ -566,8 +585,15 @@ export default function Pair() {
                   {camera.status !== "live" ? (
                     <DemoFrame presetId={presetId} className="absolute inset-0 size-full" />
                   ) : null}
-                  <span className="pointer-events-none absolute left-2 top-2 bg-ink/85 px-2 py-1 font-mono text-[10px] uppercase tracking-label">
-                    {camera.status === "live" ? `● ${myLabel}` : "No camera"}
+                  <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
+                    {camera.status === "live" ? (
+                      <>
+                        <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
+                        {myLabel}
+                      </>
+                    ) : (
+                      "No camera"
+                    )}
                   </span>
                 </div>
 
@@ -601,29 +627,36 @@ export default function Pair() {
                       {remotePlaceholder}
                     </p>
                   ) : (
-                    <span className="pointer-events-none absolute left-2 top-2 bg-ink/85 px-2 py-1 font-mono text-[10px] uppercase tracking-label">
-                      ● {partnerLabel}
+                    <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
+                      <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+                      {partnerLabel}
                     </span>
                   )}
                 </div>
 
-                <p className="pointer-events-none absolute inset-x-0 bottom-0 p-2">
-                  <span className="block bg-ink/85 px-2 py-1 text-sm">
-                    {remaining === 0
-                      ? "Strip full. Press Done to edit it, or Clear to start again."
-                      : poses[(count - remaining) % poses.length]}
+                <p className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3">
+                  <span
+                    key={promptText}
+                    className="fade-up flex w-fit max-w-full items-center gap-2 rounded-full border border-ink-border bg-ink/55 px-4 py-2 text-sm backdrop-blur-md"
+                  >
+                    <SparklesIcon className="size-4 shrink-0 text-ink-blue" aria-hidden="true" />
+                    {promptText}
                   </span>
                 </p>
                 {countdown !== null ? (
                   <p
+                    key={countdown}
                     role="status"
-                    className="absolute inset-0 grid place-items-center bg-ink/45 font-display text-[9rem] leading-none tabular-nums"
+                    className="count-pop absolute inset-0 z-20 grid place-items-center bg-ink/35 font-display text-[9rem] leading-none tabular-nums backdrop-blur-[2px]"
                   >
                     {countdown}
                   </p>
                 ) : null}
+                {flashKey > 0 ? <div key={flashKey} aria-hidden="true" className="shutter-flash" /> : null}
               </div>
             </div>
+
+            <MiniStrip className="mt-3 md:hidden" frames={frames} count={count} wide={layout === "side"} />
 
             <div className={cn("mt-3", connected && "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-background/80 backdrop-blur-xl px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
               {camera.status !== "live" ? (
@@ -888,7 +921,17 @@ export default function Pair() {
       </div>
     </main>
     {editingSession !== undefined ? (
-      <Editor key={editingSession.id} initial={editingSession} onClose={() => setEditingId(null)} />
+      <Editor
+        key={editingSession.id}
+        initial={editingSession}
+        onClose={() => setEditingId(null)}
+        header={
+          <div className="glass flex flex-wrap items-center justify-between gap-4 p-4 md:p-5">
+            <ModeSwitch mode="pair" />
+            <Steps labels={["Connect", "Shoot", "Edit & save"]} current={3} />
+          </div>
+        }
+      />
     ) : null}
     </>
   );

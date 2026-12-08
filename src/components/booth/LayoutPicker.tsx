@@ -28,7 +28,7 @@ export function LayoutPicker({
       <span className="font-mono text-[11px] uppercase tracking-label text-ink-muted">
         Camera layout
       </span>
-      <div role="group" aria-label="Camera layout" className="inline-grid grid-flow-col gap-px overflow-hidden rounded-xl bg-ink-border p-px [&>*]:rounded-none">
+      <div role="group" aria-label="Camera layout" className="inline-flex gap-1 rounded-xl border border-ink-border bg-white/5 p-1 backdrop-blur">
         {OPTIONS.map(({ id, label, Icon }) => {
           const selected = id === value;
           return (
@@ -39,8 +39,8 @@ export function LayoutPicker({
               disabled={disabled && !selected}
               onClick={() => onChange(id)}
               className={cn(
-                "flex min-h-11 items-center gap-2 px-4 text-sm transition-colors disabled:opacity-35",
-                selected ? "bg-ink-foreground text-ink" : "bg-ink text-ink-foreground hover:bg-ink-border",
+                "flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm transition-colors disabled:opacity-35",
+                selected ? "bg-primary text-primary-foreground shadow-[0_6px_20px_-6px_rgba(47,107,255,0.9)]" : "text-ink-foreground hover:bg-white/10",
               )}
             >
               <Icon className="size-4" aria-hidden="true" />

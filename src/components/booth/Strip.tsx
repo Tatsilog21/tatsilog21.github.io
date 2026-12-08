@@ -123,6 +123,7 @@ export function Strip({
                 {frame !== null ? (
                   <>
                     <img
+                      key={frame.id}
                       src={frame.src ?? demoFrameDataUrl(frame.presetId)}
                       alt=""
                       width={isWide ? 600 : 480}
@@ -130,7 +131,7 @@ export function Strip({
                       loading="lazy"
                       decoding="async"
                       draggable={false}
-                      className="absolute inset-0 size-full object-cover"
+                      className="pop-in absolute inset-0 size-full object-cover"
                       style={{ filter: frameFilter(frame) }}
                     />
                     {frame.stickers?.map((sticker) => (
@@ -198,5 +199,51 @@ export function Strip({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** The photos taken so far as a small row, so they stay in view while shooting (shown on phones). */
+export function MiniStrip({
+  frames,
+  count,
+  wide = false,
+  className,
+}: {
+  frames: readonly (Frame | null)[];
+  count: number;
+  wide?: boolean;
+  className?: string;
+}) {
+  return (
+    <ol aria-label="Photos taken so far" className={cn("flex items-center gap-2 overflow-x-auto", className)}>
+      {Array.from({ length: count }, (_, index) => {
+        const frame = frames[index] ?? null;
+        return (
+          <li
+            key={index}
+            className={cn(
+              "relative shrink-0 overflow-hidden rounded-lg border",
+              wide ? "aspect-8/5 w-20" : "aspect-4/5 w-14",
+              frame !== null ? "border-ink-border" : "border-dashed border-ink-border",
+            )}
+          >
+            {frame !== null ? (
+              <img
+                key={frame.id}
+                src={frame.src ?? demoFrameDataUrl(frame.presetId)}
+                alt={`Photo ${index + 1}`}
+                draggable={false}
+                className="pop-in absolute inset-0 size-full object-cover"
+                style={{ filter: frameFilter(frame) }}
+              />
+            ) : (
+              <span className="absolute inset-0 grid place-items-center font-mono text-[10px] text-ink-muted">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

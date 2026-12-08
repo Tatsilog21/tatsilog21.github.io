@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link, useParams } from "react-router";
-import { ArrowLeftIcon, DownloadIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, DownloadIcon, Share2Icon, Trash2Icon } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Strip } from "@/components/booth/Strip";
 import { PresetStrip } from "@/components/booth/PresetStrip";
@@ -224,6 +224,33 @@ const SPARKS = Array.from({ length: 12 }, (_, i) => ({
 
 /** The saved picture slides out of a glowing slot, with a little sparkle. */
 function PrintedStrip({ url, onClose }: { url: string; onClose: () => void }) {
+  /* Phones can hand the picture straight to Messenger, Instagram and the like. */
+  const [shareFile, setShareFile] = useState<File | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetch(url)
+      .then((response) => response.blob())
+      .then((blob) => {
+        const file = new File([blob], "photo-strip.png", { type: blob.type || "image/png" });
+        if (alive && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+          setShareFile(file);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [url]);
+
+  async function share() {
+    if (shareFile === null) return;
+    try {
+      await navigator.share({ files: [shareFile], title: "My photo strip" });
+    } catch {
+      /* They closed the share sheet. */
+    }
+  }
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
@@ -281,15 +308,26 @@ function PrintedStrip({ url, onClose }: { url: string; onClose: () => void }) {
         <p className="fade-up mt-1 text-sm text-ink-muted" style={{ animationDelay: "1.25s" }}>
           Check your downloads or photos. Your strip also stays under Saved strips.
         </p>
-        <button
-          type="button"
-          autoFocus
-          onClick={onClose}
-          className="glow fade-up mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-8 text-sm font-medium text-primary-foreground"
-          style={{ animationDelay: "1.4s" }}
-        >
-          Done
-        </button>
+        <div className="fade-up mt-5 flex flex-wrap justify-center gap-3" style={{ animationDelay: "1.4s" }}>
+          {shareFile !== null ? (
+            <button
+              type="button"
+              onClick={() => void share()}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-ink-border bg-white/5 px-6 text-sm backdrop-blur hover:bg-white/10"
+            >
+              <Share2Icon className="size-4" aria-hidden="true" />
+              Share
+            </button>
+          ) : null}
+          <button
+            type="button"
+            autoFocus
+            onClick={onClose}
+            className="glow inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-8 text-sm font-medium text-primary-foreground"
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -297,7 +335,16 @@ function PrintedStrip({ url, onClose }: { url: string; onClose: () => void }) {
 
 /** `onClose` is set when the editor is shown on top of a live booth (pair mode):
     it then closes back to the booth instead of navigating away, so the pairing stays up. */
-export function Editor({ initial, onClose }: { initial: Session; onClose?: () => void }) {
+export function Editor({
+  initial,
+  onClose,
+  header,
+}: {
+  initial: Session;
+  onClose?: () => void;
+  /** The booth's own top bar, so editing reads as one more step of the same page. */
+  header?: React.ReactNode;
+}) {
   const [session, setSession] = useState<Session>(initial);
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -445,7 +492,8 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
         description="Change the look of each photo, add stickers and text, pick a border, and download your photo strip."
       />
 
-      <div className="mx-auto max-w-content px-gutter pb-16 pt-6 md:pt-8">
+      <div className="fade-up mx-auto max-w-content px-gutter pb-16 pt-6 md:pt-8">
+        {header !== undefined ? <div className="mb-6">{header}</div> : null}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink-border pb-4">
           <div className="grid gap-1">
             {onClose !== undefined ? (
@@ -602,7 +650,7 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
 
           {/* The tools. */}
           <div className="grid content-start gap-4 md:col-span-4">
-            <div role="tablist" aria-label="Editing tools" className="grid grid-cols-4 gap-px overflow-hidden rounded-xl bg-ink-border p-px [&>*]:rounded-none">
+            <div role="tablist" aria-label="Editing tools" className="grid grid-cols-4 gap-1 rounded-xl border border-ink-border bg-white/5 p-1 backdrop-blur">
               {TABS.map((item) => (
                 <button
                   key={item.id}
@@ -613,8 +661,10 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
                   aria-controls={`panel-${item.id}`}
                   onClick={() => setTab(item.id)}
                   className={cn(
-                    "min-h-11 px-2 text-sm transition-colors",
-                    tab === item.id ? "bg-ink-foreground text-ink" : "bg-ink hover:bg-ink-border",
+                    "min-h-11 rounded-lg px-2 text-sm transition-colors",
+                    tab === item.id
+                      ? "bg-primary text-primary-foreground shadow-[0_6px_20px_-6px_rgba(47,107,255,0.9)]"
+                      : "text-ink-foreground hover:bg-white/10",
                   )}
                 >
                   {item.label}
