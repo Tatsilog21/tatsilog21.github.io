@@ -33,7 +33,7 @@ const WAIT_FOR_PARTNER_MS = 12_000;
 const inputClass =
   "min-h-11 w-full border border-ink-border bg-transparent px-3 text-sm text-ink-foreground placeholder:text-ink-muted focus:border-ink-foreground focus:outline-none";
 const quietButton =
-  "flex min-h-11 items-center justify-center gap-2 border border-ink-border px-4 text-sm transition-colors hover:border-ink-foreground disabled:opacity-40";
+  "flex min-h-11 items-center justify-center gap-2 rounded-xl border border-ink-border bg-white/5 px-4 text-sm backdrop-blur transition-colors hover:border-ink-foreground hover:bg-white/10 disabled:opacity-40";
 
 function emptyStrip(count: number): (Frame | null)[] {
   return Array.from({ length: count }, () => null);
@@ -67,6 +67,9 @@ export default function Pair() {
     [editingId],
   );
   const editingRef = useRef(false);
+  useEffect(() => {
+    if (editingId !== null) window.scrollTo({ top: 0 });
+  }, [editingId]);
   /* The saved copy of the strip in progress, so saving twice doesn't make two. */
   const savedRef = useRef<{ id: string; key: string } | null>(null);
 
@@ -481,7 +484,7 @@ export default function Pair() {
 
   return (
     <>
-    <main id="main" inert={editingId !== null} className="bg-ink text-ink-foreground">
+    <main id="main" inert={editingId !== null} className={cn("text-ink-foreground", editingId !== null && "hidden")}>
       <Seo
         key={editingId === null ? "booth" : "editing"}
         title={`Pair with a partner — take a strip together, from anywhere | ${business.name}`}
@@ -532,7 +535,7 @@ export default function Pair() {
             {/* The stage is the frame itself: the host on top (or left), the guest below (or right). */}
             <div
               className={cn(
-                "mx-auto mt-4 w-full border border-ink-border bg-ink",
+                "glass mx-auto mt-4 w-full overflow-hidden",
                 layout === "side" ? "max-w-[40rem]" : "max-w-[26rem]",
               )}
             >
@@ -622,7 +625,7 @@ export default function Pair() {
               </div>
             </div>
 
-            <div className={cn("mt-3", connected && "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-ink px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
+            <div className={cn("mt-3", connected && "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-background/80 backdrop-blur-xl px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
               {camera.status !== "live" ? (
                 <CaptureControls
                   cameraStatus={camera.status}
@@ -698,7 +701,7 @@ export default function Pair() {
                     <button
                       type="button"
                       onClick={finish}
-                      className="flex min-h-11 items-center justify-center bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                      className="glow flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground"
                     >
                       Edit my strip
                     </button>
@@ -730,7 +733,7 @@ export default function Pair() {
                       </span>
                       <button
                         type="submit"
-                        className="flex min-h-11 items-center justify-center bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                        className="glow flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground"
                       >
                         Create a booth
                       </button>
@@ -885,13 +888,7 @@ export default function Pair() {
       </div>
     </main>
     {editingSession !== undefined ? (
-      <div className="fixed inset-0 z-[60] overflow-y-auto bg-ink">
-        <Editor
-          key={editingSession.id}
-          initial={editingSession}
-          onClose={() => setEditingId(null)}
-        />
-      </div>
+      <Editor key={editingSession.id} initial={editingSession} onClose={() => setEditingId(null)} />
     ) : null}
     </>
   );

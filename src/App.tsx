@@ -32,7 +32,12 @@ export default function App() {
 
   return (
     <BoothProvider value={{ presetId, setPresetId, count, setCount, styleId, setStyleId }}>
-      <div className="flex min-h-dvh flex-col bg-background">
+      <div className="relative flex min-h-dvh flex-col">
+        {/* Slow drifting blue light and a hint of grain behind every page. */}
+        <div className="ambient" aria-hidden="true">
+          <i />
+        </div>
+        <div className="ambient-grain" aria-hidden="true" />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
@@ -44,7 +49,7 @@ export default function App() {
           links={LINKS}
           sticky
           menuTitle="Menu"
-          className="border-border"
+          className="border-border bg-background/55 backdrop-blur-xl"
           linkClassName="border-b-2 border-transparent py-1.5 font-mono text-[11px] uppercase tracking-label aria-[current=page]:border-primary aria-[current=page]:text-foreground"
           sheetLinkClassName="border-b border-border py-4 font-display text-2xl tracking-tight aria-[current=page]:text-primary"
         />

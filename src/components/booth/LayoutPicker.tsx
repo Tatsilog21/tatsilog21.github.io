@@ -28,7 +28,7 @@ export function LayoutPicker({
       <span className="font-mono text-[11px] uppercase tracking-label text-ink-muted">
         Camera layout
       </span>
-      <div role="group" aria-label="Camera layout" className="inline-grid grid-flow-col gap-px bg-ink-border p-px">
+      <div role="group" aria-label="Camera layout" className="inline-grid grid-flow-col gap-px overflow-hidden rounded-xl bg-ink-border p-px [&>*]:rounded-none">
         {OPTIONS.map(({ id, label, Icon }) => {
           const selected = id === value;
           return (

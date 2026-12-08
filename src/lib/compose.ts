@@ -334,6 +334,21 @@ export function stripFileName(session: Session): string {
   return `${slug === "" ? "strip" : slug}-${session.id}.png`;
 }
 
+/** Like downloadStrip, but also returns a picture URL to show off the result (the caller revokes it). Null if it couldn't be drawn. */
+export async function downloadStripWithPreview(session: Session): Promise<string | null> {
+  const blob = await renderStripPng(session);
+  if (blob === null) return null;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = stripFileName(session);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return URL.createObjectURL(blob);
+}
+
 /** Renders the strip and hands it to the browser as a download. False if it couldn't be drawn. */
 export async function downloadStrip(session: Session): Promise<boolean> {
   const blob = await renderStripPng(session);

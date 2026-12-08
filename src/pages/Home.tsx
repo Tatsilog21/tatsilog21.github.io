@@ -67,7 +67,7 @@ export default function Home() {
       />
 
       {/* 01 — the first screen: the strip beside the statement. */}
-      <section className="bg-ink text-ink-foreground">
+      <section className="text-ink-foreground">
         <div className="mx-auto grid max-w-content gap-10 px-gutter pb-14 pt-10 md:grid-cols-12 md:items-end md:gap-8 md:pb-20 md:pt-16">
           <div className="md:col-span-6 md:pb-2">
             <p className="font-mono text-[11px] uppercase tracking-label text-ink-muted">
@@ -108,7 +108,7 @@ export default function Home() {
                     "radial-gradient(closest-side, color-mix(in oklab, var(--primary) 45%, transparent), transparent)",
                 }}
               />
-              <div className="relative border border-ink-border bg-ink p-3 sm:p-4">
+              <div className="glass float-slow relative p-3 sm:p-4">
                 <div className="mb-3 flex items-baseline justify-between font-mono text-[10px] uppercase tracking-label text-ink-muted">
                   <span>{business.name} / photo strip</span>
                   <span>2 / 4 exposed</span>
@@ -134,7 +134,7 @@ export default function Home() {
       </section>
 
    
-      <section className="bg-background">
+      <section>
         <div className="mx-auto max-w-content px-gutter py-section">
           <SectionHead
             index="02"
@@ -210,7 +210,7 @@ export default function Home() {
           <div className="md:col-span-7">
             <Stagger as="ol" className="grid gap-px bg-border">
               {STEPS.map((step, index) => (
-                <li key={step.title} className="bg-background p-6 md:p-8">
+                <li key={step.title} className="bg-background/70 p-6 backdrop-blur md:p-8">
                   <div className="flex items-baseline gap-5">
                     <span className="font-display text-[2.5rem] leading-none text-primary tabular-nums">
                       {String(index + 1).padStart(2, "0")}
@@ -232,7 +232,7 @@ export default function Home() {
       </section>
 
       {/* 05 — FAQ accordion beside its heading. */}
-      <section className="bg-background">
+      <section>
         <div className="mx-auto grid max-w-content gap-10 px-gutter py-section md:grid-cols-12 md:gap-8">
           <div className="md:col-span-4">
             <p className="font-mono text-[11px] uppercase tracking-label text-muted-foreground">
@@ -279,7 +279,7 @@ export default function Home() {
             {/* The hours sit on their own row, so the two columns above stay level. */}
             <dl className="grid gap-px bg-border sm:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] md:order-last md:col-span-12">
               {business.studioHours.map((row) => (
-                <div key={row.days} className="bg-background px-5 py-4">
+                <div key={row.days} className="bg-background/70 px-5 py-4 backdrop-blur">
                   <dt className="font-mono text-[10px] uppercase tracking-label text-muted-foreground">
                     {row.days}
                   </dt>
@@ -288,7 +288,7 @@ export default function Home() {
               ))}
             </dl>
             <div className="md:col-span-5">
-              <div className="border border-border bg-background p-6">
+              <div className="glass p-6">
                 <h3 className="font-display text-xl">Book the studio booth</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   Write a line with the date you want and how many of you there

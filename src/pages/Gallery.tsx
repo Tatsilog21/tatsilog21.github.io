@@ -31,7 +31,7 @@ export default function Gallery() {
   }
 
   return (
-    <main id="main" className="min-h-[70dvh] bg-ink text-ink-foreground">
+    <main id="main" className="min-h-[70dvh] text-ink-foreground">
       <Seo
         title={`Saved strips | ${business.name}`}
         description="The photo strips you saved in this browser. Download any of them as a picture, or delete the ones you don't want."

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export function ModeSwitch({ mode }: { mode: "solo" | "pair" }) {
   const base = "flex min-h-11 items-center px-4 text-sm transition-colors";
   return (
-    <nav aria-label="Booth mode" className="inline-grid grid-flow-col gap-px bg-ink-border p-px">
+    <nav aria-label="Booth mode" className="inline-grid grid-flow-col gap-px overflow-hidden rounded-xl bg-ink-border p-px [&>*]:rounded-none">
       <Link
         to="/booth"
         aria-current={mode === "solo" ? "page" : undefined}

@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Strip } from "@/components/booth/Strip";
@@ -15,7 +14,8 @@ import { business, countdownSeconds, poses } from "@/content/business";
 import { cn } from "@/lib/utils";
 import type { Frame, Session } from "@/lib/booth";
 import { findFrameStyle, findPreset } from "@/lib/looks";
-import { trySaveSession } from "@/lib/sessions";
+import { findSession, trySaveSession } from "@/lib/sessions";
+import { Editor } from "@/pages/Edit";
 import { grabFrame } from "@/lib/compose";
 import { useCamera } from "@/lib/useCamera";
 
@@ -24,7 +24,6 @@ function emptyFrames(count: number): (Frame | null)[] {
 }
 
 export default function Booth() {
-  const navigate = useNavigate();
   const { presetId, count, setCount, styleId } = useLook();
   const videoRef = useRef<HTMLVideoElement>(null);
   const camera = useCamera(videoRef);
@@ -33,6 +32,16 @@ export default function Booth() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /* Editing happens right here on the booth page: the editor takes the place of the camera view. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingSession = useMemo(
+    () => (editingId === null ? undefined : findSession(editingId)),
+    [editingId],
+  );
+  const savedRef = useRef<{ id: string; key: string } | null>(null);
+  useEffect(() => {
+    if (editingId !== null) window.scrollTo({ top: 0 });
+  }, [editingId]);
   const timer = useRef<number | null>(null);
   const framesRef = useRef(frames);
   useEffect(() => {
@@ -109,6 +118,13 @@ export default function Booth() {
       setNotice("Take at least one photo first.");
       return;
     }
+    /* Pressing Done again for the same strip reopens it instead of saving a copy. */
+    const key = taken.map((frame) => frame.id).join(",");
+    const previous = savedRef.current;
+    if (previous !== null && previous.key === key && findSession(previous.id) !== undefined) {
+      setEditingId(previous.id);
+      return;
+    }
     setBusy(true);
     const session: Session = {
       id: `s${Date.now().toString(36)}`,
@@ -127,13 +143,15 @@ export default function Booth() {
       );
       return;
     }
-    navigate(`/edit/${session.id}`);
+    savedRef.current = { id: session.id, key };
+    setEditingId(session.id);
   }
 
   const locked = taken.length > 0 || countdown !== null;
 
   return (
-    <main id="main" className="bg-ink text-ink-foreground">
+    <>
+    <main id="main" className={cn("text-ink-foreground", editingId !== null && "hidden")}>
       <Seo
         title={`The booth: take a photo strip | ${business.name}`}
         description="Pick 2, 4, 6 or 8 photos, a look and a border, take them with a countdown, then add stickers and text and download the strip."
@@ -159,7 +177,7 @@ export default function Booth() {
         <div className="grid gap-8 pt-6 md:grid-cols-12 md:gap-8">
           {/* The camera and the one thing to press. */}
           <div className="md:col-span-7">
-            <div className="relative border border-ink-border bg-ink">
+            <div className="glass relative overflow-hidden">
               <div className="relative aspect-4/5 w-full overflow-hidden sm:aspect-4/3">
                 <video
                   ref={videoRef}
@@ -202,7 +220,7 @@ export default function Booth() {
               </div>
             </div>
 
-            <div className={cn("mt-3", "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-ink px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
+            <div className={cn("mt-3", "sticky bottom-0 z-20 -mx-gutter border-t border-ink-border bg-background/80 backdrop-blur-xl px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0")}>
               <CaptureControls
                 cameraStatus={camera.status}
                 countdown={countdown}
@@ -217,7 +235,7 @@ export default function Booth() {
             </div>
 
             {camera.message ? (
-              <p role="status" className="mt-3 border border-ink-border p-3 text-sm text-ink-muted">
+              <p role="status" className="glass mt-3 p-3 text-sm text-ink-muted">
                 {camera.message}
               </p>
             ) : null}
@@ -284,5 +302,9 @@ export default function Booth() {
         </div>
       </div>
     </main>
+    {editingSession !== undefined ? (
+      <Editor key={editingSession.id} initial={editingSession} onClose={() => setEditingId(null)} />
+    ) : null}
+    </>
   );
 }

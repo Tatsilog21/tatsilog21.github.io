@@ -10,7 +10,7 @@ import { demoFrameDataUrl } from "@/components/booth/DemoFrame";
 import { business } from "@/content/business";
 import type { Frame, FrameStyleId, PresetId, Session, Sticker, TextFontId } from "@/lib/booth";
 import { formatTaken } from "@/lib/booth";
-import { downloadStrip } from "@/lib/compose";
+import { downloadStripWithPreview } from "@/lib/compose";
 import {
   finalCols,
   findFrameStyle,
@@ -42,7 +42,7 @@ const TABS: readonly { id: TabId; label: string }[] = [
 ];
 
 const panelButton =
-  "flex min-h-11 items-center justify-center gap-2 border border-ink-border px-4 text-sm transition-colors hover:border-ink-foreground disabled:opacity-40";
+  "flex min-h-11 items-center justify-center gap-2 rounded-xl border border-ink-border bg-white/5 px-4 text-sm backdrop-blur transition-colors hover:border-ink-foreground hover:bg-white/10 disabled:opacity-40";
 const labelClass = "font-mono text-[11px] uppercase tracking-label text-ink-muted";
 
 function clamp(value: number, min: number, max: number): number {
@@ -55,7 +55,7 @@ export default function Edit() {
 
   if (initial === undefined || initial.frames.length === 0) {
     return (
-      <main id="main" className="min-h-[60dvh] bg-ink text-ink-foreground">
+      <main id="main" className="min-h-[60dvh] text-ink-foreground">
         <Seo title={`Strip not found | ${business.name}`} description="That strip isn't saved on this device." />
         <div className="mx-auto max-w-content px-gutter py-16">
           <h1 className="font-display text-3xl md:text-5xl">That strip isn&rsquo;t here.</h1>
@@ -126,7 +126,7 @@ function FrameCanvas({
       ref={box}
       onPointerDown={() => onSelect(null)}
       className={cn(
-        "@container relative w-full touch-pan-y select-none overflow-hidden border border-ink-border bg-ink",
+        "@container relative w-full touch-pan-y select-none overflow-hidden rounded-xl border border-ink-border bg-ink",
         frame.wide === true ? "aspect-8/5" : "aspect-4/5",
       )}
     >
@@ -216,6 +216,85 @@ function Slider({
   );
 }
 
+const SPARKS = Array.from({ length: 12 }, (_, i) => ({
+  left: `${8 + i * 7.5}%`,
+  x: `${(i % 2 === 0 ? -1 : 1) * (8 + (i % 5) * 7)}px`,
+  delay: `${0.5 + (i % 6) * 0.12}s`,
+}));
+
+/** The saved picture slides out of a glowing slot, with a little sparkle. */
+function PrintedStrip({ url, onClose }: { url: string; onClose: () => void }) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Your photo strip is saved"
+      className="fixed inset-0 z-[70] grid place-items-center p-6"
+    >
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute inset-0 cursor-default rounded-none bg-ink/80 backdrop-blur-md"
+      />
+      <div className="fade-up relative w-full max-w-sm text-center">
+        <div
+          aria-hidden="true"
+          className="print-glow pointer-events-none absolute left-1/2 top-4 size-72 -translate-x-1/2 rounded-full bg-primary/50 blur-3xl"
+        />
+        <div className="relative">
+          <div className="print-slot mx-auto w-64 max-w-full" aria-hidden="true" />
+          <div className="print-window mx-auto -mt-px flex w-fit max-w-full justify-center">
+            <img
+              src={url}
+              alt="Your finished photo strip"
+              className="print-strip block max-h-[52vh] w-auto max-w-full rounded-b-lg"
+            />
+          </div>
+          {SPARKS.map((spark, index) => (
+            <span
+              key={index}
+              aria-hidden="true"
+              className="spark"
+              style={
+                {
+                  left: spark.left,
+                  top: "55%",
+                  "--x": spark.x,
+                  "--d": spark.delay,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+        <p className="fade-up mt-2 font-display text-2xl" style={{ animationDelay: "1.1s" }}>
+          Saved to your device
+        </p>
+        <p className="fade-up mt-1 text-sm text-ink-muted" style={{ animationDelay: "1.25s" }}>
+          Check your downloads or photos. Your strip also stays under Saved strips.
+        </p>
+        <button
+          type="button"
+          autoFocus
+          onClick={onClose}
+          className="glow fade-up mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-8 text-sm font-medium text-primary-foreground"
+          style={{ animationDelay: "1.4s" }}
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** `onClose` is set when the editor is shown on top of a live booth (pair mode):
     it then closes back to the booth instead of navigating away, so the pairing stays up. */
 export function Editor({ initial, onClose }: { initial: Session; onClose?: () => void }) {
@@ -226,6 +305,8 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
   const [saveState, setSaveState] = useState<"saved" | "saving" | "full">("saved");
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
+  /* The finished picture, shown with a "printing out" animation after a save. */
+  const [printed, setPrinted] = useState<string | null>(null);
   const [emojiGroup, setEmojiGroup] = useState<string>("Love");
   const [draftText, setDraftText] = useState("");
   const [textFont, setTextFont] = useState<TextFontId>("bold");
@@ -336,9 +417,17 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
     setDownloading(true);
     setDownloadError(false);
     flush();
-    const ok = await downloadStrip(latest.current);
+    const preview = await downloadStripWithPreview(latest.current);
     setDownloading(false);
-    setDownloadError(!ok);
+    setDownloadError(preview === null);
+    if (preview !== null) setPrinted(preview);
+  }
+
+  function closePrinted() {
+    setPrinted((url) => {
+      if (url !== null) URL.revokeObjectURL(url);
+      return null;
+    });
   }
 
   const footerText = `${session.title.toUpperCase()} · ${formatTaken(session.takenAt)}`;
@@ -350,7 +439,7 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
         : "Saved on this device";
 
   return (
-    <main id={onClose === undefined ? "main" : "editor-main"} className="bg-ink text-ink-foreground">
+    <main id={onClose === undefined ? "main" : "editor-main"} className="text-ink-foreground">
       <Seo
         title={`Edit your strip | ${business.name}`}
         description="Change the look of each photo, add stickers and text, pick a border, and download your photo strip."
@@ -393,15 +482,16 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
               type="button"
               onClick={() => void download()}
               disabled={downloading}
-              className="flex min-h-12 items-center justify-center gap-2 bg-primary px-6 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+              className="glow flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-medium text-primary-foreground disabled:opacity-60"
             >
               <DownloadIcon className="size-4" aria-hidden="true" />
               {downloading ? "Preparing…" : "Download picture"}
             </button>
           </div>
         </div>
+        {printed !== null ? <PrintedStrip url={printed} onClose={closePrinted} /> : null}
         {downloadError ? (
-          <p role="alert" className="mt-3 border border-ink-border p-3 text-sm">
+          <p role="alert" className="glass mt-3 p-3 text-sm">
             That strip couldn&rsquo;t be turned into a picture. Try again.
           </p>
         ) : null}
@@ -512,7 +602,7 @@ export function Editor({ initial, onClose }: { initial: Session; onClose?: () =>
 
           {/* The tools. */}
           <div className="grid content-start gap-4 md:col-span-4">
-            <div role="tablist" aria-label="Editing tools" className="grid grid-cols-4 gap-px bg-ink-border p-px">
+            <div role="tablist" aria-label="Editing tools" className="grid grid-cols-4 gap-px overflow-hidden rounded-xl bg-ink-border p-px [&>*]:rounded-none">
               {TABS.map((item) => (
                 <button
                   key={item.id}

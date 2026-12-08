@@ -44,12 +44,12 @@ export function CaptureControls({
         disabled={busy || counting || (done && cameraStatus === "live")}
         aria-live="off"
         className={cn(
-          "relative flex min-h-14 w-full items-center justify-center gap-2.5 overflow-hidden px-6 text-base font-medium transition-colors disabled:cursor-not-allowed",
+          "relative flex min-h-14 w-full items-center justify-center gap-2.5 overflow-hidden rounded-2xl px-6 text-base font-medium disabled:cursor-not-allowed",
           done && cameraStatus === "live"
             ? tone === "ink"
               ? "bg-ink-border text-ink-foreground"
               : "bg-muted text-muted-foreground"
-            : "bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-70",
+            : "glow bg-primary text-primary-foreground disabled:opacity-70",
         )}
       >
         {cameraStatus === "live" ? (
@@ -80,7 +80,7 @@ export function CaptureControls({
           onClick={onReset}
           disabled={busy}
           className={cn(
-            "flex min-h-11 items-center justify-center gap-2 border px-4 text-sm transition-colors disabled:opacity-50",
+            "flex min-h-11 items-center justify-center gap-2 rounded-xl border bg-white/5 px-4 text-sm backdrop-blur transition-colors hover:bg-white/10 disabled:opacity-50",
             tone === "ink"
               ? "border-ink-border hover:border-ink-foreground"
               : "border-border hover:border-foreground",
@@ -94,9 +94,9 @@ export function CaptureControls({
           onClick={onFinish}
           disabled={busy}
           className={cn(
-            "flex min-h-11 items-center justify-center gap-2 border px-4 text-sm transition-colors disabled:opacity-50",
+            "flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 text-sm transition-colors disabled:opacity-50",
             done
-              ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+              ? "glow border-primary bg-primary text-primary-foreground"
               : tone === "ink"
                 ? "border-ink-border hover:border-ink-foreground"
                 : "border-border hover:border-foreground",

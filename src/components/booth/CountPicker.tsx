@@ -21,7 +21,7 @@ export function CountPicker({
       <span className="font-mono text-[11px] uppercase tracking-label text-ink-muted">
         Photos in strip
       </span>
-      <div role="group" aria-label="Photos in the strip" className="inline-grid grid-flow-col gap-px bg-ink-border p-px">
+      <div role="group" aria-label="Photos in the strip" className="inline-grid grid-flow-col gap-px overflow-hidden rounded-xl bg-ink-border p-px [&>*]:rounded-none">
         {stripSizes.map((size) => {
           const selected = size === value;
           return (

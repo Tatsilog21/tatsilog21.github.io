@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /** The footer: the mark, the booth's own hours, and one way to write to it. */
 export function SiteFooter({ className }: { className?: string }) {
   return (
-    <footer className={cn("bg-ink text-ink-foreground", className)}>
+    <footer className={cn("border-t border-border bg-ink/50 text-ink-foreground backdrop-blur", className)}>
       <div className="mx-auto grid max-w-content gap-10 px-gutter py-section md:grid-cols-12 md:gap-8">
         <div className="md:col-span-5">
           <Brand />
