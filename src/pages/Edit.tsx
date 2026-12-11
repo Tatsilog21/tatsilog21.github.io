@@ -1,18 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link, useParams } from "react-router";
-import { ArrowLeftIcon, DownloadIcon, Share2Icon, Trash2Icon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  FrameIcon,
+  Share2Icon,
+  StickerIcon,
+  Trash2Icon,
+  TypeIcon,
+  WandSparklesIcon,
+} from "lucide-react";
 import { Seo } from "@/components/Seo";
-import { Strip } from "@/components/booth/Strip";
 import { PresetStrip } from "@/components/booth/PresetStrip";
-import { BorderPicker } from "@/components/booth/BorderPicker";
+import { BorderGallery } from "@/components/booth/BorderGallery";
 import { demoFrameDataUrl } from "@/components/booth/DemoFrame";
 import { business } from "@/content/business";
 import type { Frame, FrameStyleId, PresetId, Session, Sticker, TextFontId } from "@/lib/booth";
-import { formatTaken } from "@/lib/booth";
-import { downloadStripWithPreview } from "@/lib/compose";
+import { downloadStripWithPreview, renderStripPng } from "@/lib/compose";
 import {
-  finalCols,
   findFrameStyle,
   findPreset,
   frameFilter,
@@ -33,13 +41,16 @@ const EMOJI: Record<string, readonly string[]> = {
 
 const TEXT_COLORS = ["#ffffff", "#0b1533", "#1f5eff", "#ff4d8d", "#ffd23f", "#3ddc97"];
 
-type TabId = "look" | "stickers" | "text" | "border";
-const TABS: readonly { id: TabId; label: string }[] = [
-  { id: "look", label: "Look" },
-  { id: "stickers", label: "Stickers" },
-  { id: "text", label: "Text" },
-  { id: "border", label: "Border" },
+type TabId = "look" | "border" | "stickers" | "text";
+const TABS: readonly { id: TabId; label: string; Icon: typeof FrameIcon }[] = [
+  { id: "look", label: "Look", Icon: WandSparklesIcon },
+  { id: "border", label: "Border", Icon: FrameIcon },
+  { id: "stickers", label: "Stickers", Icon: StickerIcon },
+  { id: "text", label: "Text", Icon: TypeIcon },
 ];
+
+const inputClass =
+  "min-h-11 w-full rounded-xl border border-ink-border bg-white/5 px-3 text-sm backdrop-blur placeholder:text-ink-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40";
 
 const panelButton =
   "flex min-h-11 items-center justify-center gap-2 rounded-xl border border-ink-border bg-white/5 px-4 text-sm backdrop-blur transition-colors hover:border-ink-foreground hover:bg-white/10 disabled:opacity-40";
@@ -172,11 +183,136 @@ function FrameCanvas({
               outlineOffset: "2px",
             }}
           >
-            {sticker.value}
+            <span className="pop-in inline-block">{sticker.value}</span>
           </span>
         );
       })}
     </div>
+  );
+}
+
+/** The finished strip, drawn by the same code as the download, so it shows exactly what you will get. */
+function useStripPreview(session: Session): { url: string | null; busy: boolean } {
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  const current = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBusy(true);
+    const timer = window.setTimeout(() => {
+      void renderStripPng(session).then((blob) => {
+        if (cancelled) return;
+        if (blob !== null) {
+          const next = URL.createObjectURL(blob);
+          const old = current.current;
+          current.current = next;
+          setUrl(next);
+          if (old !== null) window.setTimeout(() => URL.revokeObjectURL(old), 500);
+        }
+        setBusy(false);
+      }).catch(() => {
+        if (!cancelled) setBusy(false);
+      });
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [session]);
+
+  useEffect(
+    () => () => {
+      if (current.current !== null) URL.revokeObjectURL(current.current);
+    },
+    [],
+  );
+
+  return { url, busy };
+}
+
+function FinalPreview({
+  url,
+  busy,
+  imgClassName,
+}: {
+  url: string | null;
+  busy: boolean;
+  imgClassName?: string;
+}) {
+  return (
+    <div className="relative grid min-h-24 place-items-center overflow-hidden rounded-2xl border border-ink-border bg-black/25 p-3">
+      {url !== null ? (
+        <img
+          src={url}
+          alt="Your finished strip, exactly as it will download"
+          draggable={false}
+          className={cn(
+            "block w-auto max-w-full rounded-md shadow-[0_18px_50px_-18px_rgba(0,0,0,0.85)] transition-opacity duration-300",
+            busy ? "opacity-70" : "opacity-100",
+            imgClassName,
+          )}
+        />
+      ) : (
+        <div className="shimmer h-40 w-28 rounded-md" aria-hidden="true" />
+      )}
+      {busy && url !== null ? (
+        <span
+          role="status"
+          className="absolute right-2.5 top-2.5 flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-label"
+        >
+          <span className="size-1.5 animate-pulse rounded-full bg-ink-blue" />
+          Updating
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Every photo as a small tile: tap one to edit it. */
+function FilmStrip({
+  frames,
+  selected,
+  onSelect,
+}: {
+  frames: readonly Frame[];
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
+  return (
+    <ol
+      aria-label="Photos in your strip. Tap one to edit it."
+      className="mt-3 flex w-full gap-2 overflow-x-auto px-1 py-1.5 before:ml-auto before:content-[''] after:mr-auto after:content-[''] [scrollbar-width:none]"
+    >
+      {frames.map((item, position) => (
+        <li key={item.id} className="shrink-0">
+          <button
+            type="button"
+            aria-label={`Edit photo ${position + 1}`}
+            aria-current={position === selected ? "true" : undefined}
+            onClick={() => onSelect(position)}
+            className={cn(
+              "relative block overflow-hidden rounded-lg border-2 transition-all duration-200",
+              item.wide === true ? "aspect-8/5 w-16" : "aspect-4/5 w-11",
+              position === selected
+                ? "scale-105 border-primary shadow-[0_0_18px_-2px_rgba(47,107,255,0.9)]"
+                : "border-transparent opacity-65 hover:opacity-100",
+            )}
+          >
+            <img
+              src={item.src ?? demoFrameDataUrl(item.presetId)}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 size-full object-cover"
+              style={{ filter: frameFilter(item) }}
+            />
+            {(item.stickers?.length ?? 0) > 0 ? (
+              <span className="absolute bottom-0.5 right-0.5 size-1.5 rounded-full bg-white shadow" />
+            ) : null}
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -358,6 +494,8 @@ export function Editor({
   const [draftText, setDraftText] = useState("");
   const [textFont, setTextFont] = useState<TextFontId>("bold");
   const [textColor, setTextColor] = useState("#ffffff");
+  /* Phones show the photo or the finished strip in the pinned area; wide screens show both. */
+  const [view, setView] = useState<"photo" | "final">("photo");
 
   const latest = useRef(session);
   const dirty = useRef(false);
@@ -369,7 +507,7 @@ export function Editor({
   const stickers = frame.stickers ?? [];
   const selected = stickers.find((sticker) => sticker.id === selectedId) ?? null;
   const preset = findPreset(frame.presetId);
-  const cols = finalCols(frames.length);
+  const preview = useStripPreview(session);
 
   /* Every change is saved a moment after the last one; leaving flushes it. */
   function flush() {
@@ -415,6 +553,13 @@ export function Editor({
   function selectFrame(next: number) {
     setIndex(next);
     setSelectedId(null);
+    setView("photo");
+  }
+
+  function chooseTab(next: TabId) {
+    setTab(next);
+    /* Picking a border shows the whole strip, so you can judge it. */
+    setView(next === "border" ? "final" : "photo");
   }
 
   function addSticker(partial: Pick<Sticker, "kind" | "value" | "size"> & Partial<Sticker>) {
@@ -477,13 +622,28 @@ export function Editor({
     });
   }
 
-  const footerText = `${session.title.toUpperCase()} · ${formatTaken(session.takenAt)}`;
   const saveLabel =
     saveState === "saving"
       ? "Saving…"
       : saveState === "full"
         ? "Not saved: this browser is full"
         : "Saved on this device";
+
+  const photoWide = frame.wide === true;
+  const downloadButton = (extra: string) => (
+    <button
+      type="button"
+      onClick={() => void download()}
+      disabled={downloading}
+      className={cn(
+        "glow flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-medium text-primary-foreground disabled:opacity-60",
+        extra,
+      )}
+    >
+      <DownloadIcon className="size-4" aria-hidden="true" />
+      {downloading ? "Preparing…" : "Download picture"}
+    </button>
+  );
 
   return (
     <main id={onClose === undefined ? "main" : "editor-main"} className="text-ink-foreground">
@@ -492,9 +652,10 @@ export function Editor({
         description="Change the look of each photo, add stickers and text, pick a border, and download your photo strip."
       />
 
-      <div className="fade-up mx-auto max-w-content px-gutter pb-16 pt-6 md:pt-8">
+      <div className="fade-up mx-auto max-w-content px-gutter pb-32 pt-6 md:pt-8 lg:pb-16">
         {header !== undefined ? <div className="mb-6">{header}</div> : null}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink-border pb-4">
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="grid gap-1">
             {onClose !== undefined ? (
               <button
@@ -516,25 +677,21 @@ export function Editor({
             )}
             <h1 className="font-display text-2xl md:text-3xl">Edit your strip</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-center gap-4">
             <span
               role="status"
-              className={cn(
-                "font-mono text-[11px] uppercase tracking-label",
-                saveState === "full" ? "text-ink-foreground" : "text-ink-muted",
-              )}
+              className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-label text-ink-muted"
             >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-1.5 rounded-full",
+                  saveState === "saving" ? "animate-pulse bg-ink-blue" : saveState === "full" ? "bg-red-500" : "bg-emerald-400",
+                )}
+              />
               {saveLabel}
             </span>
-            <button
-              type="button"
-              onClick={() => void download()}
-              disabled={downloading}
-              className="glow flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-medium text-primary-foreground disabled:opacity-60"
-            >
-              <DownloadIcon className="size-4" aria-hidden="true" />
-              {downloading ? "Preparing…" : "Download picture"}
-            </button>
+            {downloadButton("hidden lg:flex")}
           </div>
         </div>
         {printed !== null ? <PrintedStrip url={printed} onClose={closePrinted} /> : null}
@@ -544,78 +701,95 @@ export function Editor({
           </p>
         ) : null}
 
-        <div className="grid gap-8 pt-6 md:grid-cols-12">
-          {/* The finished strip, always in view on a wide screen. */}
-          <aside className="hidden md:col-span-3 md:block" aria-label="Your whole strip">
-            <div className="sticky top-20 grid gap-2">
-              <h2 className={labelClass}>Whole strip · tap a photo</h2>
-              <Strip
-                layout="final"
-                size="sm"
-                frames={frames}
-                frameStyle={style}
-                selected={frameIndex}
-                onSelect={selectFrame}
-                footer={session.footer === false ? undefined : footerText}
-                className={cn("w-full", cols === 1 ? "max-w-[10rem]" : "max-w-[16rem]")}
-                label={`Your strip, ${frames.length} photos`}
-              />
-            </div>
-          </aside>
-
-          {/* The photo being edited. */}
-          <div className="grid content-start gap-4 md:col-span-5">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className={labelClass}>
-                Photo {frameIndex + 1} of {frames.length}
-              </h2>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="min-h-9 border border-ink-border px-3 text-sm hover:border-ink-foreground disabled:opacity-40"
-                  disabled={frameIndex === 0}
-                  onClick={() => selectFrame(frameIndex - 1)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="min-h-9 border border-ink-border px-3 text-sm hover:border-ink-foreground disabled:opacity-40"
-                  disabled={frameIndex === frames.length - 1}
-                  onClick={() => selectFrame(frameIndex + 1)}
-                >
-                  Next
-                </button>
+        <div className="pt-6 lg:grid lg:grid-cols-12 lg:gap-6">
+          {/* The photo being edited. On a phone this wrapper disappears (`contents`), so the pinned
+              photo's container is the whole editor and it stays put while you scroll the tools. */}
+          <div className="contents lg:col-span-5 lg:block">
+            <div className="sticky top-16 z-20 -mx-gutter bg-background/80 px-gutter pb-2 pt-2 backdrop-blur-xl lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+              <div
+                role="group"
+                aria-label="What to show"
+                className="mx-auto mb-2 flex w-fit gap-1 rounded-full border border-ink-border bg-white/5 p-1 lg:hidden"
+              >
+                {(["photo", "final"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={view === mode}
+                    onClick={() => setView(mode)}
+                    className={cn(
+                      "min-h-8 rounded-full px-4 text-xs font-medium transition-colors",
+                      view === mode
+                        ? "bg-primary text-primary-foreground shadow-[0_4px_14px_-4px_rgba(47,107,255,0.9)]"
+                        : "text-ink-muted hover:text-ink-foreground",
+                    )}
+                  >
+                    {mode === "photo" ? "Photo" : "Final strip"}
+                  </button>
+                ))}
               </div>
-            </div>
 
-            <FrameCanvas
-              frame={frame}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onMove={(id, x, y) => patchSticker(id, { x, y })}
-            />
+              <div className={cn(view === "final" && "hidden lg:block")}>
+                <div className="mb-2 hidden items-baseline justify-between lg:flex">
+                  <h2 className={labelClass}>
+                    Photo {frameIndex + 1} of {frames.length}
+                  </h2>
+                  <span className="text-xs text-ink-muted">Drag stickers to place them</span>
+                </div>
+                <div
+                  className={cn(
+                    "relative mx-auto lg:max-w-none",
+                    photoWide ? "max-w-[21rem]" : "max-w-[13.5rem]",
+                  )}
+                >
+                  <FrameCanvas
+                    frame={frame}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onMove={(id, x, y) => patchSticker(id, { x, y })}
+                  />
+                  {frames.length > 1 ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Previous photo"
+                        disabled={frameIndex === 0}
+                        onClick={() => selectFrame(frameIndex - 1)}
+                        className="absolute left-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full border border-ink-border bg-ink/70 transition-opacity hover:bg-ink disabled:pointer-events-none disabled:opacity-0"
+                      >
+                        <ChevronLeftIcon className="size-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next photo"
+                        disabled={frameIndex === frames.length - 1}
+                        onClick={() => selectFrame(frameIndex + 1)}
+                        className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full border border-ink-border bg-ink/70 transition-opacity hover:bg-ink disabled:pointer-events-none disabled:opacity-0"
+                      >
+                        <ChevronRightIcon className="size-5" aria-hidden="true" />
+                      </button>
+                      <span className="pointer-events-none absolute left-2 top-2 rounded-full border border-ink-border bg-ink/70 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-label lg:hidden">
+                        {frameIndex + 1} / {frames.length}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+              </div>
 
-            {/* Phones: the photos as a row to tap, in place of the side strip. */}
-            <div className="md:hidden">
-              <Strip
-                size="sm"
-                numbered={false}
-                frames={frames}
-                frameStyle={style}
-                selected={frameIndex}
-                onSelect={selectFrame}
-                label={`Your strip, ${frames.length} photos. Tap one to edit it.`}
-              />
+              <div className={cn("mx-auto max-w-[22rem] lg:hidden", view === "photo" && "hidden")}>
+                <FinalPreview url={preview.url} busy={preview.busy} imgClassName="max-h-[13.5rem]" />
+              </div>
+
+              <FilmStrip frames={frames} selected={frameIndex} onSelect={selectFrame} />
             </div>
 
             {selected !== null ? (
-              <div className="grid gap-3 border border-ink-border p-4">
+              <div className="glass fade-up mt-4 grid gap-3 p-4">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className={labelClass}>
                     Selected · <span className="text-ink-foreground">{selected.value}</span>
                   </h2>
-                  <span className="text-xs text-ink-muted">Drag it on the photo to move it</span>
+                  <span className="text-xs text-ink-muted">Drag it on the photo</span>
                 </div>
                 <Slider
                   label="Size"
@@ -648,266 +822,302 @@ export function Editor({
             ) : null}
           </div>
 
+          {/* Wide screens: the finished strip beside the photo, always in view. */}
+          <aside className="hidden lg:col-span-3 lg:block" aria-label="Final preview">
+            <div className="sticky top-20 grid gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className={labelClass}>Final preview</h2>
+                <span className="font-mono text-[10px] uppercase tracking-label text-ink-muted">As downloaded</span>
+              </div>
+              <FinalPreview url={preview.url} busy={preview.busy} imgClassName="max-h-[calc(100dvh-11rem)]" />
+            </div>
+          </aside>
+
           {/* The tools. */}
-          <div className="grid content-start gap-4 md:col-span-4">
-            <div role="tablist" aria-label="Editing tools" className="grid grid-cols-4 gap-1 rounded-xl border border-ink-border bg-white/5 p-1 backdrop-blur">
-              {TABS.map((item) => (
+          <div className="mt-6 grid content-start gap-4 lg:col-span-4 lg:mt-0">
+            <div
+              role="tablist"
+              aria-label="Editing tools"
+              className="grid grid-cols-4 gap-1 rounded-2xl border border-ink-border bg-white/5 p-1 backdrop-blur"
+            >
+              {TABS.map(({ id: tabId, label, Icon }) => (
                 <button
-                  key={item.id}
+                  key={tabId}
                   type="button"
                   role="tab"
-                  id={`tab-${item.id}`}
-                  aria-selected={tab === item.id}
-                  aria-controls={`panel-${item.id}`}
-                  onClick={() => setTab(item.id)}
+                  id={`tab-${tabId}`}
+                  aria-selected={tab === tabId}
+                  aria-controls={`panel-${tabId}`}
+                  onClick={() => chooseTab(tabId)}
                   className={cn(
-                    "min-h-11 rounded-lg px-2 text-sm transition-colors",
-                    tab === item.id
+                    "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium transition-all duration-200",
+                    tab === tabId
                       ? "bg-primary text-primary-foreground shadow-[0_6px_20px_-6px_rgba(47,107,255,0.9)]"
-                      : "text-ink-foreground hover:bg-white/10",
+                      : "text-ink-muted hover:bg-white/10 hover:text-ink-foreground",
                   )}
                 >
-                  {item.label}
+                  <Icon className="size-5" aria-hidden="true" />
+                  {label}
                 </button>
               ))}
             </div>
 
-            {tab === "look" ? (
-              <div id="panel-look" role="tabpanel" aria-labelledby="tab-look" className="grid gap-5">
-                <div className="grid gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className={labelClass}>Look for photo {frameIndex + 1}</h2>
-                    <span className="font-mono text-[10px] uppercase tracking-label">{preset.name}</span>
-                  </div>
-                  <PresetStrip
-                    label="Choose a look for this photo"
-                    value={frame.presetId}
-                    onSelect={(presetId) => updateFrame(frameIndex, () => ({ presetId }))}
-                  />
-                  <button type="button" onClick={() => applyLookToAll(frame.presetId)} className={panelButton}>
-                    Use this look on every photo
-                  </button>
-                </div>
-                <Slider
-                  label="Brightness"
-                  value={frame.brightness ?? 0}
-                  min={-1}
-                  max={1}
-                  step={0.05}
-                  display={`${Math.round((frame.brightness ?? 0) * 100)}`}
-                  onChange={(brightness) => updateFrame(frameIndex, () => ({ brightness }))}
-                />
-                <Slider
-                  label="Contrast"
-                  value={frame.contrast ?? 0}
-                  min={-1}
-                  max={1}
-                  step={0.05}
-                  display={`${Math.round((frame.contrast ?? 0) * 100)}`}
-                  onChange={(contrast) => updateFrame(frameIndex, () => ({ contrast }))}
-                />
-                <button
-                  type="button"
-                  disabled={(frame.brightness ?? 0) === 0 && (frame.contrast ?? 0) === 0}
-                  onClick={() => updateFrame(frameIndex, () => ({ brightness: 0, contrast: 0 }))}
-                  className={panelButton}
-                >
-                  Reset brightness and contrast
-                </button>
-              </div>
-            ) : null}
-
-            {tab === "stickers" ? (
-              <div id="panel-stickers" role="tabpanel" aria-labelledby="tab-stickers" className="grid gap-3">
-                <h2 className={labelClass}>Tap one to add it to photo {frameIndex + 1}</h2>
-                <div className="flex flex-wrap gap-2">
-                  {Object.keys(EMOJI).map((group) => (
-                    <button
-                      key={group}
-                      type="button"
-                      aria-pressed={group === emojiGroup}
-                      onClick={() => setEmojiGroup(group)}
-                      className={cn(
-                        "min-h-9 border px-3 text-sm",
-                        group === emojiGroup
-                          ? "border-ink-foreground bg-ink-border"
-                          : "border-ink-border hover:border-ink-muted",
-                      )}
-                    >
-                      {group}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {(EMOJI[emojiGroup] ?? []).map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      aria-label={`Add ${emoji}`}
-                      onClick={() => addSticker({ kind: "emoji", value: emoji, size: 0.22 })}
-                      className="grid aspect-square place-items-center border border-ink-border text-3xl hover:border-ink-foreground"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {tab === "text" ? (
-              <div id="panel-text" role="tabpanel" aria-labelledby="tab-text" className="grid gap-4">
-                {selected !== null && selected.kind === "text" ? (
-                  <label className="grid gap-1.5">
-                    <span className={labelClass}>Edit the selected text</span>
-                    <input
-                      type="text"
-                      value={selected.value}
-                      maxLength={40}
-                      onChange={(event) => patchSticker(selected.id, { value: event.target.value })}
-                      className="min-h-11 w-full border border-ink-border bg-transparent px-3 text-sm focus:border-ink-foreground focus:outline-none"
-                    />
-                  </label>
-                ) : (
-                  <form
-                    className="grid gap-1.5"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const value = draftText.trim();
-                      if (value === "") return;
-                      addSticker({ kind: "text", value, size: 0.1, color: textColor, font: textFont });
-                      setDraftText("");
-                    }}
-                  >
-                    <label htmlFor="new-text" className={labelClass}>
-                      Write something on photo {frameIndex + 1}
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id="new-text"
-                        type="text"
-                        value={draftText}
-                        maxLength={40}
-                        placeholder="Best night ever"
-                        onChange={(event) => setDraftText(event.target.value)}
-                        className="min-h-11 w-full border border-ink-border bg-transparent px-3 text-sm placeholder:text-ink-muted focus:border-ink-foreground focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={draftText.trim() === ""}
-                        className="min-h-11 shrink-0 border border-ink-foreground px-4 text-sm hover:bg-ink-border disabled:opacity-40"
-                      >
-                        Add
-                      </button>
+            <div
+              key={tab}
+              id={`panel-${tab}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${tab}`}
+              className="fade-up grid gap-5"
+            >
+              {tab === "look" ? (
+                <>
+                  <div className="grid gap-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h2 className={labelClass}>Look for photo {frameIndex + 1}</h2>
+                      <span className="font-mono text-[10px] uppercase tracking-label">{preset.name}</span>
                     </div>
-                  </form>
-                )}
-
-                <div className="grid gap-2">
-                  <h2 className={labelClass}>Style</h2>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {textFonts.map((font) => {
-                      const active =
-                        selected !== null && selected.kind === "text"
-                          ? (selected.font ?? "bold") === font.id
-                          : textFont === font.id;
-                      return (
-                        <button
-                          key={font.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => {
-                            setTextFont(font.id);
-                            if (selected !== null && selected.kind === "text") {
-                              patchSticker(selected.id, { font: font.id });
-                            }
-                          }}
-                          className={cn(
-                            "min-h-11 border px-1 text-base",
-                            active ? "border-ink-foreground bg-ink-border" : "border-ink-border hover:border-ink-muted",
-                          )}
-                          style={{
-                            fontFamily: font.family,
-                            fontWeight: font.weight,
-                            fontStyle: font.italic ? "italic" : "normal",
-                          }}
-                        >
-                          Aa
-                          <span className="sr-only"> {font.name}</span>
-                        </button>
-                      );
-                    })}
+                    <PresetStrip
+                      label="Choose a look for this photo"
+                      value={frame.presetId}
+                      onSelect={(presetId) => updateFrame(frameIndex, () => ({ presetId }))}
+                    />
+                    <button type="button" onClick={() => applyLookToAll(frame.presetId)} className={panelButton}>
+                      Use this look on every photo
+                    </button>
                   </div>
-                </div>
+                  <div className="glass grid gap-1 p-4">
+                    <Slider
+                      label="Brightness"
+                      value={frame.brightness ?? 0}
+                      min={-1}
+                      max={1}
+                      step={0.05}
+                      display={`${Math.round((frame.brightness ?? 0) * 100)}`}
+                      onChange={(brightness) => updateFrame(frameIndex, () => ({ brightness }))}
+                    />
+                    <Slider
+                      label="Contrast"
+                      value={frame.contrast ?? 0}
+                      min={-1}
+                      max={1}
+                      step={0.05}
+                      display={`${Math.round((frame.contrast ?? 0) * 100)}`}
+                      onChange={(contrast) => updateFrame(frameIndex, () => ({ contrast }))}
+                    />
+                    <button
+                      type="button"
+                      disabled={(frame.brightness ?? 0) === 0 && (frame.contrast ?? 0) === 0}
+                      onClick={() => updateFrame(frameIndex, () => ({ brightness: 0, contrast: 0 }))}
+                      className={cn(panelButton, "mt-2")}
+                    >
+                      Reset brightness and contrast
+                    </button>
+                  </div>
+                </>
+              ) : null}
 
-                <div className="grid gap-2">
-                  <h2 className={labelClass}>Colour</h2>
+              {tab === "border" ? (
+                <>
+                  <div className="grid gap-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h2 className={labelClass}>Border</h2>
+                      <span className="font-mono text-[10px] uppercase tracking-label">{style.name}</span>
+                    </div>
+                    <BorderGallery
+                      value={style.id}
+                      onSelect={(styleId: FrameStyleId) => updateSession({ styleId })}
+                    />
+                  </div>
+                  <div className="glass grid gap-3 p-4">
+                    <label className="grid gap-1.5">
+                      <span className={labelClass}>Title</span>
+                      <input
+                        type="text"
+                        value={session.title}
+                        maxLength={40}
+                        onChange={(event) => updateSession({ title: event.target.value })}
+                        className={inputClass}
+                      />
+                    </label>
+                    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm">
+                      <span>Print the title and date under the strip</span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={session.footer !== false}
+                        onChange={(event) => updateSession({ footer: event.target.checked })}
+                        className="peer sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="relative h-6 w-11 shrink-0 rounded-full bg-white/15 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                      />
+                    </label>
+                  </div>
+                </>
+              ) : null}
+
+              {tab === "stickers" ? (
+                <div className="grid gap-3">
+                  <h2 className={labelClass}>Tap one to add it to photo {frameIndex + 1}</h2>
                   <div className="flex flex-wrap gap-2">
-                    {TEXT_COLORS.map((color) => {
-                      const active =
-                        selected !== null && selected.kind === "text"
-                          ? (selected.color ?? "#ffffff") === color
-                          : textColor === color;
-                      return (
-                        <button
-                          key={color}
-                          type="button"
-                          aria-pressed={active}
-                          aria-label={`Text colour ${color}`}
-                          onClick={() => {
-                            setTextColor(color);
-                            if (selected !== null && selected.kind === "text") {
-                              patchSticker(selected.id, { color });
-                            }
-                          }}
-                          className={cn(
-                            "size-11 border-2",
-                            active ? "border-ink-foreground" : "border-ink-border hover:border-ink-muted",
-                          )}
-                          style={{ backgroundColor: color }}
+                    {Object.keys(EMOJI).map((group) => (
+                      <button
+                        key={group}
+                        type="button"
+                        aria-pressed={group === emojiGroup}
+                        onClick={() => setEmojiGroup(group)}
+                        className={cn(
+                          "min-h-9 rounded-full border px-4 text-sm transition-colors",
+                          group === emojiGroup
+                            ? "border-primary bg-primary text-primary-foreground shadow-[0_6px_20px_-6px_rgba(47,107,255,0.9)]"
+                            : "border-ink-border bg-white/5 hover:bg-white/10",
+                        )}
+                      >
+                        {group}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-5 gap-2">
+                    {(EMOJI[emojiGroup] ?? []).map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        aria-label={`Add ${emoji}`}
+                        onClick={() => addSticker({ kind: "emoji", value: emoji, size: 0.22 })}
+                        className="grid aspect-square place-items-center rounded-xl border border-ink-border bg-white/5 text-3xl transition-transform duration-150 hover:scale-110 hover:bg-white/10 active:scale-95"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {tab === "text" ? (
+                <div className="grid gap-4">
+                  {selected !== null && selected.kind === "text" ? (
+                    <label className="grid gap-1.5">
+                      <span className={labelClass}>Edit the selected text</span>
+                      <input
+                        type="text"
+                        value={selected.value}
+                        maxLength={40}
+                        onChange={(event) => patchSticker(selected.id, { value: event.target.value })}
+                        className={inputClass}
+                      />
+                    </label>
+                  ) : (
+                    <form
+                      className="grid gap-1.5"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const value = draftText.trim();
+                        if (value === "") return;
+                        addSticker({ kind: "text", value, size: 0.1, color: textColor, font: textFont });
+                        setDraftText("");
+                      }}
+                    >
+                      <label htmlFor="new-text" className={labelClass}>
+                        Write something on photo {frameIndex + 1}
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="new-text"
+                          type="text"
+                          value={draftText}
+                          maxLength={40}
+                          placeholder="Best night ever"
+                          onChange={(event) => setDraftText(event.target.value)}
+                          className={inputClass}
                         />
-                      );
-                    })}
+                        <button
+                          type="submit"
+                          disabled={draftText.trim() === ""}
+                          className="glow min-h-11 shrink-0 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-40"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  <div className="grid gap-2">
+                    <h2 className={labelClass}>Style</h2>
+                    <div className="grid grid-cols-4 gap-2">
+                      {textFonts.map((font) => {
+                        const active =
+                          selected !== null && selected.kind === "text"
+                            ? (selected.font ?? "bold") === font.id
+                            : textFont === font.id;
+                        return (
+                          <button
+                            key={font.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setTextFont(font.id);
+                              if (selected !== null && selected.kind === "text") {
+                                patchSticker(selected.id, { font: font.id });
+                              }
+                            }}
+                            className={cn(
+                              "min-h-12 rounded-xl border px-1 text-lg transition-colors",
+                              active
+                                ? "border-primary bg-primary/20 shadow-[0_0_18px_-6px_rgba(47,107,255,0.9)]"
+                                : "border-ink-border bg-white/5 hover:bg-white/10",
+                            )}
+                            style={{
+                              fontFamily: font.family,
+                              fontWeight: font.weight,
+                              fontStyle: font.italic ? "italic" : "normal",
+                            }}
+                          >
+                            Aa
+                            <span className="sr-only"> {font.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <h2 className={labelClass}>Colour</h2>
+                    <div className="flex flex-wrap gap-2.5">
+                      {TEXT_COLORS.map((color) => {
+                        const active =
+                          selected !== null && selected.kind === "text"
+                            ? (selected.color ?? "#ffffff") === color
+                            : textColor === color;
+                        return (
+                          <button
+                            key={color}
+                            type="button"
+                            aria-pressed={active}
+                            aria-label={`Text colour ${color}`}
+                            onClick={() => {
+                              setTextColor(color);
+                              if (selected !== null && selected.kind === "text") {
+                                patchSticker(selected.id, { color });
+                              }
+                            }}
+                            className={cn(
+                              "size-10 rounded-full border-2 transition-transform duration-150",
+                              active
+                                ? "scale-110 border-ink-foreground shadow-[0_0_16px_-2px_rgba(255,255,255,0.5)]"
+                                : "border-ink-border hover:scale-105",
+                            )}
+                            style={{ backgroundColor: color }}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
 
-            {tab === "border" ? (
-              <div id="panel-border" role="tabpanel" aria-labelledby="tab-border" className="grid gap-5">
-                <div className="grid gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className={labelClass}>Border</h2>
-                    <span className="font-mono text-[10px] uppercase tracking-label">{style.name}</span>
-                  </div>
-                  <BorderPicker
-                    label="Choose a border"
-                    value={style.id}
-                    onSelect={(styleId: FrameStyleId) => updateSession({ styleId })}
-                  />
-                </div>
-                <label className="grid gap-1.5">
-                  <span className={labelClass}>Title</span>
-                  <input
-                    type="text"
-                    value={session.title}
-                    maxLength={40}
-                    onChange={(event) => updateSession({ title: event.target.value })}
-                    className="min-h-11 w-full border border-ink-border bg-transparent px-3 text-sm focus:border-ink-foreground focus:outline-none"
-                  />
-                </label>
-                <label className="flex min-h-11 items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={session.footer !== false}
-                    onChange={(event) => updateSession({ footer: event.target.checked })}
-                    className="size-5 accent-[var(--primary)]"
-                  />
-                  Print the title and date under the strip
-                </label>
-              </div>
-            ) : null}
-
-            <div className="grid gap-2 border-t border-ink-border pt-4">
+            <div className="hidden gap-2 border-t border-ink-border pt-4 lg:grid">
               {onClose !== undefined ? (
                 <button type="button" onClick={onClose} className={panelButton}>
                   Back to the camera
@@ -922,6 +1132,24 @@ export function Editor({
               </p>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Phones: the two things you always want, one thumb away. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-border bg-background/85 px-gutter pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl lg:hidden">
+        <div className="mx-auto flex max-w-content items-center gap-3">
+          {onClose !== undefined ? (
+            <button type="button" onClick={onClose} className={cn(panelButton, "shrink-0 px-4")}>
+              <ArrowLeftIcon className="size-4" aria-hidden="true" />
+              Camera
+            </button>
+          ) : (
+            <Link to="/gallery" className={cn(panelButton, "shrink-0 px-4")}>
+              <ArrowLeftIcon className="size-4" aria-hidden="true" />
+              Saved
+            </Link>
+          )}
+          {downloadButton("flex-1")}
         </div>
       </div>
     </main>

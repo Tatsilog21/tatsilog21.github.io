@@ -158,8 +158,7 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    opacity: 0.07;
-    mix-blend-mode: overlay;
+    opacity: 0.05;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   }
 
@@ -256,9 +255,14 @@
     animation: pop-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
   }
   /* The camera frame breathes while it is live. */
+  /* A soft moving highlight while a preview is on its way. */
+  .shimmer {
+    background: linear-gradient(110deg, rgba(255, 255, 255, 0.04) 30%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.04) 70%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
   .live-ring {
-    box-shadow: 0 0 0 1px rgba(111, 150, 255, 0.45), 0 0 60px -10px rgba(47, 107, 255, 0.6);
-    animation: live-pulse 3.2s ease-in-out infinite;
+    box-shadow: 0 0 0 1px rgba(111, 150, 255, 0.55), 0 0 56px -10px rgba(47, 107, 255, 0.7);
   }
 }
 
@@ -347,6 +351,11 @@
     opacity: 0;
   }
 }
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
 @keyframes pop-in {
   0% {
     opacity: 0;
@@ -364,6 +373,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .shimmer,
   .count-pop,
   .shutter-flash,
   .pop-in,

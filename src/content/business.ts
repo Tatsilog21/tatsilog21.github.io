@@ -144,12 +144,26 @@ export const presets: readonly Preset[] = [
 ];
 
 /** How the strip's border pattern is drawn. */
-export type BorderPattern = "none" | "film" | "dots" | "hearts" | "stars";
+export type BorderPattern =
+  | "none"
+  | "film"
+  | "dots"
+  | "hearts"
+  | "stars"
+  | "grid"
+  | "checker"
+  | "sparkle"
+  | "waves"
+  | "confetti";
+
+/** The shelf a border sits on in the editor's gallery. */
+export type BorderGroup = "Classic" | "Pastel" | "Pattern" | "Glow";
 
 /** One border: the colour a strip is printed on and what is printed on it. */
 export type FrameStyle = {
   id: FrameStyleId;
   name: string;
+  group: BorderGroup;
   /** The strip's colour; with `bg2` it fades top to bottom. */
   bg: string;
   bg2?: string;
@@ -157,25 +171,49 @@ export type FrameStyle = {
   ink: string;
   /** The thin line round each photo. */
   line: string;
+  /** The line's thickness in picture pixels (2 if unset). */
+  lineWidth?: number;
   pattern: BorderPattern;
   patternColor: string;
+  /** Rounded photo corners, in picture pixels. */
+  radius?: number;
+  /** A mat round each photo, and extra room under it for a caption (polaroid style). */
+  matte?: number;
+  matteBottom?: number;
+  matteColor?: string;
+  /** A soft shadow under each photo (or its mat). */
+  shadow?: boolean;
+  /** A glowing outline round each photo. */
+  glow?: string;
 };
 
 export const frameStyles: readonly FrameStyle[] = [
-  { id: "classic", name: "Navy", bg: "#070d1f", ink: "#a3b1cf", line: "#24345a", pattern: "none", patternColor: "#ffffff" },
-  { id: "paper", name: "White", bg: "#ffffff", ink: "#566485", line: "#c9d5e8", pattern: "none", patternColor: "#ffffff" },
-  { id: "cream", name: "Cream", bg: "#f4ead6", ink: "#7a6240", line: "#d9c9a6", pattern: "none", patternColor: "#ffffff" },
-  { id: "blush", name: "Blush", bg: "#ffd6e3", ink: "#9b3a5a", line: "#f2a9c2", pattern: "none", patternColor: "#ffffff" },
-  { id: "sky", name: "Sky", bg: "#cfe3ff", ink: "#1f3f8a", line: "#9cc0f5", pattern: "none", patternColor: "#ffffff" },
-  { id: "mint", name: "Mint", bg: "#d3f1e2", ink: "#1d6a4b", line: "#9bd8bb", pattern: "none", patternColor: "#ffffff" },
-  { id: "lemon", name: "Lemon", bg: "#fff1a8", ink: "#7a5d00", line: "#ecd460", pattern: "none", patternColor: "#ffffff" },
-  { id: "lilac", name: "Lilac", bg: "#e4dbff", ink: "#5a3fa0", line: "#c3b0f2", pattern: "none", patternColor: "#ffffff" },
-  { id: "sunset", name: "Sunset", bg: "#ff8a8a", bg2: "#ffd37a", ink: "#6b2437", line: "#ffffffaa", pattern: "none", patternColor: "#ffffff" },
-  { id: "ocean", name: "Ocean", bg: "#4facfe", bg2: "#8ff0ff", ink: "#0b2a5b", line: "#ffffffaa", pattern: "none", patternColor: "#ffffff" },
-  { id: "film", name: "Film", bg: "#111111", ink: "#f2c94c", line: "#3a3a3a", pattern: "film", patternColor: "#f2f2f2" },
-  { id: "dots", name: "Polka", bg: "#fff0f5", ink: "#b0456b", line: "#f6c1d3", pattern: "dots", patternColor: "#ffc2d6" },
-  { id: "hearts", name: "Hearts", bg: "#ff7aa8", ink: "#ffffff", line: "#ffc0d6", pattern: "hearts", patternColor: "#ffffff66" },
-  { id: "stars", name: "Stars", bg: "#0b1533", ink: "#ffe27a", line: "#2c3f75", pattern: "stars", patternColor: "#ffe27a66" },
+  { id: "classic", name: "Navy", group: "Classic", bg: "#070d1f", ink: "#a3b1cf", line: "#24345a", pattern: "none", patternColor: "#ffffff", radius: 14 },
+  { id: "paper", name: "White", group: "Classic", bg: "#ffffff", ink: "#566485", line: "#c9d5e8", pattern: "none", patternColor: "#ffffff", radius: 14 },
+  { id: "polaroid", name: "Polaroid", group: "Classic", bg: "#e4e9f4", bg2: "#cdd6ea", ink: "#5b6685", line: "#e3e6ee", pattern: "none", patternColor: "#ffffff", radius: 4, matte: 16, matteBottom: 34, matteColor: "#fdfdfb", shadow: true },
+  { id: "noir", name: "Noir", group: "Classic", bg: "#050505", ink: "#d9b45a", line: "#d9b45a", lineWidth: 3, pattern: "none", patternColor: "#ffffff", radius: 6 },
+  { id: "editorial", name: "Editorial", group: "Classic", bg: "#ffffff", ink: "#0b0b0b", line: "#0b0b0b", lineWidth: 6, pattern: "none", patternColor: "#ffffff", radius: 0 },
+  { id: "film", name: "Film", group: "Classic", bg: "#111111", ink: "#f2c94c", line: "#3a3a3a", pattern: "film", patternColor: "#f2f2f2" },
+  { id: "cream", name: "Cream", group: "Pastel", bg: "#f4ead6", ink: "#7a6240", line: "#d9c9a6", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "blush", name: "Blush", group: "Pastel", bg: "#ffd6e3", ink: "#9b3a5a", line: "#f2a9c2", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "cherry", name: "Cherry", group: "Pastel", bg: "#ffe0ec", bg2: "#fff1f6", ink: "#b0456b", line: "#ffffff", pattern: "sparkle", patternColor: "#ffffffd9", radius: 16, matte: 6, matteColor: "#ffffff", shadow: true },
+  { id: "sky", name: "Sky", group: "Pastel", bg: "#cfe3ff", ink: "#1f3f8a", line: "#9cc0f5", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "mint", name: "Mint", group: "Pastel", bg: "#d3f1e2", ink: "#1d6a4b", line: "#9bd8bb", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "lemon", name: "Lemon", group: "Pastel", bg: "#fff1a8", ink: "#7a5d00", line: "#ecd460", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "lilac", name: "Lilac", group: "Pastel", bg: "#e4dbff", ink: "#5a3fa0", line: "#c3b0f2", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "sunset", name: "Sunset", group: "Pastel", bg: "#ff8a8a", bg2: "#ffd37a", ink: "#6b2437", line: "#ffffffaa", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "ocean", name: "Ocean", group: "Pastel", bg: "#4facfe", bg2: "#8ff0ff", ink: "#0b2a5b", line: "#ffffffaa", pattern: "none", patternColor: "#ffffff", radius: 16 },
+  { id: "dots", name: "Polka", group: "Pattern", bg: "#fff0f5", ink: "#b0456b", line: "#f6c1d3", pattern: "dots", patternColor: "#ffc2d6", radius: 12 },
+  { id: "hearts", name: "Hearts", group: "Pattern", bg: "#ff7aa8", ink: "#ffffff", line: "#ffc0d6", pattern: "hearts", patternColor: "#ffffff66", radius: 12 },
+  { id: "stars", name: "Stars", group: "Pattern", bg: "#0b1533", ink: "#ffe27a", line: "#2c3f75", pattern: "stars", patternColor: "#ffe27a66", radius: 12 },
+  { id: "y2k", name: "Y2K", group: "Pattern", bg: "#e9e4ff", bg2: "#cfe0ff", ink: "#4b3fa0", line: "#ffffff", pattern: "sparkle", patternColor: "#ffffffe6", radius: 18, matte: 8, matteColor: "#ffffff", shadow: true },
+  { id: "retro", name: "Retro", group: "Pattern", bg: "#fff3d1", ink: "#1b2a6b", line: "#1b2a6b", lineWidth: 3, pattern: "checker", patternColor: "#f0dca0", radius: 4 },
+  { id: "confetti", name: "Confetti", group: "Pattern", bg: "#fff8ee", ink: "#7a3b5a", line: "#ffd9e6", pattern: "confetti", patternColor: "#ff6b9a", radius: 14 },
+  { id: "waves", name: "Waves", group: "Pattern", bg: "#d7ecff", bg2: "#b4d9ff", ink: "#1f4f9a", line: "#ffffff", pattern: "waves", patternColor: "#ffffffd9", radius: 16 },
+  { id: "notebook", name: "Notebook", group: "Pattern", bg: "#f4f7ff", ink: "#2a3f8f", line: "#2a3f8f", pattern: "grid", patternColor: "#a9bdf066", radius: 0 },
+  { id: "neon", name: "Neon", group: "Glow", bg: "#060a20", bg2: "#150b3d", ink: "#8fe9ff", line: "#4cc9ff", pattern: "grid", patternColor: "#3a55ff40", radius: 14, glow: "#4cc9ff" },
+  { id: "aurora", name: "Aurora", group: "Glow", bg: "#2f6bff", bg2: "#8a5bff", ink: "#ffffff", line: "#ffffff99", pattern: "sparkle", patternColor: "#ffffff55", radius: 18, glow: "#c4d2ff" },
+  { id: "galaxy", name: "Galaxy", group: "Glow", bg: "#050a1f", bg2: "#1a2a6e", ink: "#c9d7ff", line: "#6f96ff", pattern: "sparkle", patternColor: "#ffffff88", radius: 14, glow: "#6f96ff" },
 ];
 
 /** The pose prompts the booth counts down with. */

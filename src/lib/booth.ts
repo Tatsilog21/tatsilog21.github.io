@@ -33,7 +33,19 @@ export type FrameStyleId =
   | "film"
   | "dots"
   | "hearts"
-  | "stars";
+  | "stars"
+  | "polaroid"
+  | "noir"
+  | "editorial"
+  | "cherry"
+  | "y2k"
+  | "retro"
+  | "confetti"
+  | "waves"
+  | "notebook"
+  | "neon"
+  | "aurora"
+  | "galaxy";
 
 export type TextFontId = "bold" | "serif" | "mono" | "hand";
 

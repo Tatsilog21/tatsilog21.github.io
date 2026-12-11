@@ -142,7 +142,129 @@ function roundedRect(context: Ctx, x: number, y: number, w: number, h: number, r
   context.closePath();
 }
 
-/** The border's colour or gradient, then its dots, hearts or stars. */
+/** A four-point sparkle, centred on (cx, cy). */
+function sparklePath(context: Ctx, cx: number, cy: number, r: number) {
+  context.beginPath();
+  context.moveTo(cx, cy - r);
+  context.quadraticCurveTo(cx, cy, cx + r, cy);
+  context.quadraticCurveTo(cx, cy, cx, cy + r);
+  context.quadraticCurveTo(cx, cy, cx - r, cy);
+  context.quadraticCurveTo(cx, cy, cx, cy - r);
+  context.closePath();
+}
+
+const CONFETTI_COLORS = ["#ff6b9a", "#ffd23f", "#4cc9f0", "#8a6bff", "#3ddc97"];
+/* x, y, shape (0 bar, 1 dot), turn, colour: one 140px tile of confetti. */
+const CONFETTI_PIECES: readonly (readonly [number, number, number, number, number])[] = [
+  [18, 20, 0, 0.5, 0],
+  [74, 14, 1, 0, 1],
+  [118, 44, 0, -0.8, 2],
+  [40, 70, 1, 0, 3],
+  [96, 88, 0, 1.1, 4],
+  [14, 112, 0, -0.3, 1],
+  [66, 124, 1, 0, 0],
+  [124, 118, 0, 0.7, 3],
+];
+
+/** The pattern printed on the plate, in picture pixels. */
+function paintPattern(context: Ctx, style: FrameStyle, width: number, height: number) {
+  if (style.pattern === "none" || style.pattern === "film") return;
+  context.save();
+  context.textBaseline = "alphabetic";
+  context.textAlign = "left";
+  context.fillStyle = style.patternColor;
+  context.strokeStyle = style.patternColor;
+
+  if (style.pattern === "grid") {
+    context.lineWidth = 1.5;
+    context.beginPath();
+    for (let x = 0; x <= width; x += 40) {
+      context.moveTo(x + 0.5, 0);
+      context.lineTo(x + 0.5, height);
+    }
+    for (let y = 0; y <= height; y += 40) {
+      context.moveTo(0, y + 0.5);
+      context.lineTo(width, y + 0.5);
+    }
+    context.stroke();
+  } else if (style.pattern === "checker") {
+    const size = 44;
+    for (let row = 0; row * size < height; row += 1) {
+      for (let col = 0; col * size < width; col += 1) {
+        if ((row + col) % 2 === 0) context.fillRect(col * size, row * size, size, size);
+      }
+    }
+  } else if (style.pattern === "waves") {
+    context.lineWidth = 3;
+    context.lineCap = "round";
+    for (let y = 18; y < height + 40; y += 38) {
+      context.beginPath();
+      for (let x = -4; x <= width + 4; x += 4) {
+        const wave = y + Math.sin((x / 56) * Math.PI * 2) * 7;
+        if (x === -4) context.moveTo(x, wave);
+        else context.lineTo(x, wave);
+      }
+      context.stroke();
+    }
+  } else if (style.pattern === "sparkle") {
+    const tile = 110;
+    for (let row = 0; row * tile < height + tile; row += 1) {
+      for (let col = 0; col * tile < width + tile; col += 1) {
+        const ox = col * tile + (row % 2 === 0 ? 0 : 38);
+        const oy = row * tile;
+        sparklePath(context, ox + 22, oy + 26, 11);
+        context.fill();
+        sparklePath(context, ox + 74, oy + 66, 7);
+        context.fill();
+        sparklePath(context, ox + 96, oy + 18, 4);
+        context.fill();
+      }
+    }
+  } else if (style.pattern === "confetti") {
+    const tile = 140;
+    context.globalAlpha = 0.85;
+    for (let row = 0; row * tile < height + tile; row += 1) {
+      for (let col = 0; col * tile < width + tile; col += 1) {
+        for (const [px, py, shape, turn, colour] of CONFETTI_PIECES) {
+          context.fillStyle = CONFETTI_COLORS[colour] ?? style.patternColor;
+          context.save();
+          context.translate(col * tile + px, row * tile + py);
+          context.rotate(turn);
+          if (shape === 0) {
+            roundedRect(context, -8, -3.5, 16, 7, 3);
+          } else {
+            context.beginPath();
+            context.arc(0, 0, 5, 0, Math.PI * 2);
+          }
+          context.fill();
+          context.restore();
+        }
+      }
+    }
+  } else {
+    /* The tile is 30 CSS px on screen; the picture is about twice that, so double it. */
+    const tile = PATTERN_TILE * 2;
+    for (let y = 0; y < height + tile; y += tile) {
+      for (let x = 0; x < width + tile; x += tile) {
+        if (style.pattern === "dots") {
+          context.beginPath();
+          context.arc(x + 16, y + 16, 5.2, 0, Math.PI * 2);
+          context.arc(x + 46, y + 46, 5.2, 0, Math.PI * 2);
+          context.fill();
+        } else {
+          const glyph = style.pattern === "hearts" ? "\u2665" : "\u2605";
+          context.font = "26px sans-serif";
+          context.fillText(glyph, x + 6, y + 28);
+          context.font = "22px sans-serif";
+          context.fillText(glyph, x + 34, y + 56);
+        }
+      }
+    }
+  }
+  context.restore();
+}
+
+/** The border's colour or gradient, then its pattern. */
 function paintPlate(context: Ctx, style: FrameStyle, width: number, height: number) {
   if (style.bg2 !== undefined) {
     const gradient = context.createLinearGradient(0, 0, 0, height);
@@ -153,29 +275,98 @@ function paintPlate(context: Ctx, style: FrameStyle, width: number, height: numb
     context.fillStyle = style.bg;
   }
   context.fillRect(0, 0, width, height);
+  paintPattern(context, style, width, height);
+}
 
-  if (style.pattern === "none" || style.pattern === "film") return;
-  /* The tile is 30 CSS px on screen; the picture is about twice that, so double it. */
-  const tile = PATTERN_TILE * 2;
-  context.fillStyle = style.patternColor;
-  context.textBaseline = "alphabetic";
-  context.textAlign = "left";
-  for (let y = 0; y < height + tile; y += tile) {
-    for (let x = 0; x < width + tile; x += tile) {
-      if (style.pattern === "dots") {
-        context.beginPath();
-        context.arc(x + 16, y + 16, 5.2, 0, Math.PI * 2);
-        context.arc(x + 46, y + 46, 5.2, 0, Math.PI * 2);
-        context.fill();
-      } else {
-        const glyph = style.pattern === "hearts" ? "\u2665" : "\u2605";
-        context.font = "26px sans-serif";
-        context.fillText(glyph, x + 6, y + 28);
-        context.font = "22px sans-serif";
-        context.fillText(glyph, x + 34, y + 56);
-      }
-    }
+/** How big a strip is and where its photos sit, so the picture and the swatches agree. */
+type StripMetrics = {
+  cols: number;
+  rows: number;
+  edge: number;
+  pad: number;
+  gap: number;
+  width: number;
+  height: number;
+};
+
+function stripMetrics(style: FrameStyle, count: number, fw: number, fh: number, showFooter: boolean): StripMetrics {
+  const cols = finalCols(count);
+  const rows = Math.ceil(count / cols);
+  const edge = style.pattern === "film" ? 40 : 0;
+  const matte = style.matte ?? 0;
+  const under = style.matteBottom ?? 0;
+  const pad = 28 + matte;
+  const gap = 16 + matte * 2 + under;
+  const footer = showFooter ? 84 + under : Math.max(pad, matte + under + 24);
+  return {
+    cols,
+    rows,
+    edge,
+    pad,
+    gap,
+    width: edge * 2 + pad * 2 + cols * fw + (cols - 1) * gap,
+    height: pad + rows * fh + (rows - 1) * gap + footer,
+  };
+}
+
+/** The outline of one photo, rounded if the border says so. */
+function photoPath(context: Ctx, style: FrameStyle, x: number, y: number, w: number, h: number, grow = 0) {
+  const r = style.radius ?? 0;
+  if (r > 0) {
+    roundedRect(context, x - grow, y - grow, w + grow * 2, h + grow * 2, r + grow);
+  } else {
+    context.beginPath();
+    context.rect(x - grow, y - grow, w + grow * 2, h + grow * 2);
   }
+}
+
+/** What sits behind a photo: its shadow and mat. */
+function paintPhotoBack(context: Ctx, style: FrameStyle, x: number, y: number, w: number, h: number) {
+  const matte = style.matte ?? 0;
+  const under = style.matteBottom ?? 0;
+  if (matte <= 0 && style.shadow !== true) return;
+  context.save();
+  if (style.shadow === true) {
+    context.shadowColor = "rgba(0, 0, 0, 0.32)";
+    context.shadowBlur = 22;
+    context.shadowOffsetY = 7;
+  }
+  if (matte > 0) {
+    roundedRect(
+      context,
+      x - matte,
+      y - matte,
+      w + matte * 2,
+      h + matte * 2 + under,
+      Math.max(2, (style.radius ?? 0) + matte * 0.5),
+    );
+    context.fillStyle = style.matteColor ?? "#ffffff";
+  } else {
+    photoPath(context, style, x, y, w, h);
+    context.fillStyle = style.line;
+  }
+  context.fill();
+  context.restore();
+}
+
+/** The outline, and the neon glow, over a photo. */
+function paintPhotoFront(context: Ctx, style: FrameStyle, x: number, y: number, w: number, h: number) {
+  context.save();
+  context.strokeStyle = style.line;
+  context.lineWidth = style.lineWidth ?? 2;
+  photoPath(context, style, x, y, w, h, 1);
+  context.stroke();
+  if (style.glow !== undefined) {
+    context.strokeStyle = style.glow;
+    context.shadowColor = style.glow;
+    context.lineWidth = 3;
+    context.shadowBlur = 26;
+    photoPath(context, style, x, y, w, h, 2);
+    context.stroke();
+    context.shadowBlur = 10;
+    context.stroke();
+  }
+  context.restore();
 }
 
 /** The sprocket holes down both edges of a film border. */
@@ -256,14 +447,7 @@ export async function renderStripPng(session: Session): Promise<Blob | null> {
 
   const style = findFrameStyle(session.styleId);
   const showFooter = session.footer !== false;
-  const cols = finalCols(frames.length);
-  const rows = Math.ceil(frames.length / cols);
-  const edge = style.pattern === "film" ? 40 : 0;
-  const pad = 28;
-  const gap = 16;
-  const footer = showFooter ? 84 : pad;
-  const width = edge * 2 + pad * 2 + cols * FW + (cols - 1) * gap;
-  const height = pad + rows * FH + (rows - 1) * gap + footer;
+  const { cols, edge, pad, gap, width, height } = stripMetrics(style, frames.length, FW, FH, showFooter);
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -284,9 +468,9 @@ export async function renderStripPng(session: Session): Promise<Blob | null> {
     const src = frame.src ?? demoFrameDataUrl(frame.presetId);
     const filter = frameFilter(frame);
 
+    paintPhotoBack(context, style, x, y, FW, FH);
     context.save();
-    context.beginPath();
-    context.rect(x, y, FW, FH);
+    photoPath(context, style, x, y, FW, FH);
     context.clip();
     try {
       const image = await loadImage(src);
@@ -306,10 +490,7 @@ export async function renderStripPng(session: Session): Promise<Blob | null> {
       context.fillRect(x, y, FW, FH);
     }
     context.restore();
-
-    context.strokeStyle = style.line;
-    context.lineWidth = 2;
-    context.strokeRect(x - 1, y - 1, FW + 2, FH + 2);
+    paintPhotoFront(context, style, x, y, FW, FH);
   }
 
   if (showFooter) {
@@ -362,4 +543,55 @@ export async function downloadStrip(session: Session): Promise<boolean> {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   return true;
+}
+
+const sampleCache = new Map<string, string>();
+
+/**
+ * A small picture of a border with two photos on it, drawn by the same code as the
+ * real strip, so a swatch looks exactly like what you will get.
+ */
+export function borderSampleUrl(style: FrameStyle): string {
+  const cached = sampleCache.get(style.id);
+  if (cached !== undefined) return cached;
+  const fw = 480;
+  const fh = 250;
+  const m = stripMetrics(style, 2, fw, fh, true);
+  const scale = 0.24;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(m.width * scale);
+  canvas.height = Math.round(m.height * scale);
+  const context = canvas.getContext("2d");
+  if (context === null) return "";
+  context.scale(scale, scale);
+  paintPlate(context, style, m.width, m.height);
+  if (style.pattern === "film") paintSprockets(context, style, m.width, m.height, m.edge);
+  for (let index = 0; index < 2; index += 1) {
+    const x = m.edge + m.pad;
+    const y = m.pad + index * (fh + m.gap);
+    paintPhotoBack(context, style, x, y, fw, fh);
+    context.save();
+    photoPath(context, style, x, y, fw, fh);
+    context.clip();
+    const sky = context.createLinearGradient(x, y, x + fw, y + fh);
+    sky.addColorStop(0, index === 0 ? "#9db8ff" : "#7fa4ff");
+    sky.addColorStop(1, index === 0 ? "#3a58c8" : "#24399a");
+    context.fillStyle = sky;
+    context.fillRect(x, y, fw, fh);
+    context.fillStyle = "rgba(255, 255, 255, 0.22)";
+    context.beginPath();
+    context.arc(x + fw * 0.5, y + fh * 0.42, fh * 0.22, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.ellipse(x + fw * 0.5, y + fh * 1.02, fw * 0.3, fh * 0.42, 0, Math.PI, 0);
+    context.fill();
+    context.restore();
+    paintPhotoFront(context, style, x, y, fw, fh);
+  }
+  context.fillStyle = style.ink;
+  roundedRect(context, m.edge + m.pad, m.height - 46, 230, 14, 7);
+  context.fill();
+  const url = canvas.toDataURL("image/png");
+  sampleCache.set(style.id, url);
+  return url;
 }

@@ -1,21 +1,22 @@
+import { useMemo } from "react";
 import { frameStyles } from "@/content/business";
 import type { FrameStyle } from "@/content/business";
 import type { FrameStyleId } from "@/lib/booth";
-import { plateStyle } from "@/lib/looks";
+import { borderSampleUrl } from "@/lib/compose";
 import { useLook } from "./booth-state";
 import { cn } from "@/lib/utils";
 
-/** A border drawn small: its colour and pattern with two frames on it. */
+/** A border drawn small, by the same code that draws the real strip, so it looks just like the result. */
 export function BorderSwatch({ style, className }: { style: FrameStyle; className?: string }) {
+  const url = useMemo(() => borderSampleUrl(style), [style]);
   return (
-    <div
+    <img
+      src={url}
+      alt=""
       aria-hidden="true"
-      className={cn("grid aspect-[4/5] grid-rows-2 gap-[6%] p-[12%]", className)}
-      style={plateStyle(style)}
-    >
-      <div style={{ backgroundColor: style.line, outline: `1px solid ${style.ink}`, outlineOffset: "-1px" }} />
-      <div style={{ backgroundColor: style.line, outline: `1px solid ${style.ink}`, outlineOffset: "-1px" }} />
-    </div>
+      draggable={false}
+      className={cn("block aspect-[4/5] w-full rounded-md object-contain", className)}
+    />
   );
 }
 

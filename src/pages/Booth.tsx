@@ -220,7 +220,12 @@ export default function Booth() {
         <div className="grid gap-8 pt-6 md:grid-cols-12 md:gap-8">
           {/* The camera and the one thing to press. */}
           <div className="fade-up md:col-span-7" style={{ animationDelay: "80ms" }}>
-            <div className={cn("glass relative overflow-hidden", camera.status === "live" && "live-ring")}>
+            <div
+              className={cn(
+                "relative overflow-hidden rounded-2xl border border-ink-border bg-ink",
+                camera.status === "live" && "live-ring",
+              )}
+            >
               <div className="relative aspect-4/5 w-full overflow-hidden sm:aspect-4/3">
                 <video
                   ref={videoRef}
@@ -246,7 +251,7 @@ export default function Booth() {
                   </div>
                 ) : null}
                 <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
-                  <span className="flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
+                  <span className="flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/70 px-3 py-1 font-mono text-[10px] uppercase tracking-label">
                     {camera.status === "live" ? (
                       <>
                         <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
@@ -256,28 +261,32 @@ export default function Booth() {
                       "No camera"
                     )}
                   </span>
-                  <span className="rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
+                  <span className="rounded-full border border-ink-border bg-ink/70 px-3 py-1 font-mono text-[10px] uppercase tracking-label">
                     {taken.length} / {count} · {preset.name}
                   </span>
                 </div>
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3">
                   <p
                     key={promptText}
-                    className="fade-up flex w-fit max-w-full items-center gap-2 rounded-full border border-ink-border bg-ink/55 px-4 py-2 text-sm backdrop-blur-md"
+                    className="fade-up flex w-fit max-w-full items-center gap-2 rounded-full border border-ink-border bg-ink/70 px-4 py-2 text-sm"
                   >
                     <SparklesIcon className="size-4 shrink-0 text-ink-blue" aria-hidden="true" />
                     {promptText}
                   </p>
                 </div>
-                {countdown !== null && remaining > 0 ? (
-                  <p
-                    key={countdown}
-                    role="status"
-                    className="count-pop absolute inset-0 grid place-items-center bg-ink/35 font-display text-[26vw] leading-none tabular-nums sm:text-[9rem]"
-                  >
-                    {countdown}
-                  </p>
-                ) : null}
+                {/* Always in the page, only shown while counting: an element that comes and goes can
+                    leave a ghost of itself on top of live video in some browsers. */}
+                <p
+                  role="status"
+                  aria-hidden={!(countdown !== null && remaining > 0)}
+                  className={cn(
+                    "pointer-events-none absolute inset-0 grid place-items-center font-display text-[26vw] leading-none tabular-nums sm:text-[9rem]",
+                    countdown !== null && remaining > 0 ? "visible bg-ink/35 opacity-100" : "invisible opacity-0",
+                  )}
+                  style={{ textShadow: "0 0 40px rgba(47,107,255,0.9), 0 4px 30px rgba(0,0,0,0.5)" }}
+                >
+                  {countdown !== null && remaining > 0 ? countdown : ""}
+                </p>
                 {flashKey > 0 ? <div key={flashKey} aria-hidden="true" className="shutter-flash" /> : null}
               </div>
             </div>

@@ -570,7 +570,7 @@ export default function Pair() {
             {/* The stage is the frame itself: the host on top (or left), the guest below (or right). */}
             <div
               className={cn(
-                "glass mx-auto mt-4 w-full overflow-hidden",
+                "mx-auto mt-4 w-full overflow-hidden rounded-2xl border border-ink-border bg-ink",
                 layout === "side" ? "max-w-[40rem]" : "max-w-[26rem]",
               )}
             >
@@ -601,7 +601,7 @@ export default function Pair() {
                   {camera.status !== "live" ? (
                     <DemoFrame presetId={presetId} className="absolute inset-0 size-full" />
                   ) : null}
-                  <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
+                  <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/70 px-3 py-1 font-mono text-[10px] uppercase tracking-label">
                     {camera.status === "live" ? (
                       <>
                         <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
@@ -643,7 +643,7 @@ export default function Pair() {
                       {remotePlaceholder}
                     </p>
                   ) : (
-                    <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/55 px-3 py-1 font-mono text-[10px] uppercase tracking-label backdrop-blur-md">
+                    <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full border border-ink-border bg-ink/70 px-3 py-1 font-mono text-[10px] uppercase tracking-label">
                       <span className="size-1.5 animate-pulse rounded-full bg-primary" />
                       {partnerLabel}
                     </span>
@@ -653,21 +653,24 @@ export default function Pair() {
                 <p className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3">
                   <span
                     key={promptText}
-                    className="fade-up flex w-fit max-w-full items-center gap-2 rounded-full border border-ink-border bg-ink/55 px-4 py-2 text-sm backdrop-blur-md"
+                    className="fade-up flex w-fit max-w-full items-center gap-2 rounded-full border border-ink-border bg-ink/70 px-4 py-2 text-sm"
                   >
                     <SparklesIcon className="size-4 shrink-0 text-ink-blue" aria-hidden="true" />
                     {promptText}
                   </span>
                 </p>
-                {countdown !== null && remaining > 0 ? (
-                  <p
-                    key={countdown}
-                    role="status"
-                    className="count-pop absolute inset-0 z-20 grid place-items-center bg-ink/35 font-display text-[9rem] leading-none tabular-nums"
-                  >
-                    {countdown}
-                  </p>
-                ) : null}
+                {/* Always in the page, only shown while counting (see the solo booth). */}
+                <p
+                  role="status"
+                  aria-hidden={!(countdown !== null && remaining > 0)}
+                  className={cn(
+                    "pointer-events-none absolute inset-0 z-20 grid place-items-center font-display text-[9rem] leading-none tabular-nums",
+                    countdown !== null && remaining > 0 ? "visible bg-ink/35 opacity-100" : "invisible opacity-0",
+                  )}
+                  style={{ textShadow: "0 0 40px rgba(47,107,255,0.9), 0 4px 30px rgba(0,0,0,0.5)" }}
+                >
+                  {countdown !== null && remaining > 0 ? countdown : ""}
+                </p>
                 {flashKey > 0 ? <div key={flashKey} aria-hidden="true" className="shutter-flash" /> : null}
               </div>
             </div>
